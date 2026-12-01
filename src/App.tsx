@@ -1,3 +1,4 @@
+import { supabase } from "./supabase";
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 
 type IconName =
@@ -429,20 +430,25 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
   const [phoneStep, setPhoneStep] = useState<"number" | "code">("number");
   const [loading, setLoading] = useState(false);
 
-  function completeDemo(event?: FormEvent<HTMLFormElement>) {
+  const [notice, setNotice] = useState("");
+  async function completeDemo(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    setLoading(true);
-    window.setTimeout(onComplete, 650);
+    if (!event || !supabase) { setNotice("帳號服務尚未設定。"); return; }
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") || "").trim();
+    const password = String(form.get("password") || "");
+    setLoading(true); setNotice("");
+    try {
+      const result = mode === "signup"
+        ? await supabase.auth.signUp({ email, password, options: { data: { name: String(form.get("name") || "") }, emailRedirectTo: window.location.origin } })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (result.data.session) onComplete();
+      else { setNotice("請至信箱完成驗證，再回來登入。"); setMode("login"); }
+    } catch (error) { setNotice(error instanceof Error ? error.message : "登入失敗，請再試一次。"); }
+    finally { setLoading(false); }
   }
-
-  function submitPhone(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (phoneStep === "number") {
-      setPhoneStep("code");
-      return;
-    }
-    completeDemo();
-  }
+  function submitPhone(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setNotice("手機登入尚未開放。"); }
 
   const isSignup = mode === "signup";
 
@@ -519,7 +525,7 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
           <div className="w-full max-w-md">
             <div className="mb-8 inline-flex items-center gap-2 rounded-full bg-coral-light px-3 py-1.5 text-[11px] font-bold text-coral-dark">
               <span className="size-1.5 rounded-full bg-coral-dark" />
-              展示模式・尚未連接真實帳號服務
+              Email 帳號登入
             </div>
 
             {method !== "options" && (
@@ -552,16 +558,17 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
                   : "繼續處理你的任務、會議與小組討論。"}
             </p>
 
+            {notice && <p role="status" className="mt-4 text-sm text-teal">{notice}</p>}
             {method === "options" && (
               <div className="mt-8 space-y-3">
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={true}
                   onClick={() => completeDemo()}
                   className="group flex w-full items-center rounded-2xl border border-ink/12 bg-white px-4 py-3.5 text-sm font-extrabold shadow-sm transition hover:-translate-y-0.5 hover:border-teal/35 hover:shadow-lg disabled:opacity-60"
                 >
                   <span className="grid size-9 place-items-center rounded-xl bg-canvas text-lg font-black text-[#4285f4]">G</span>
-                  <span className="flex-1 text-center">{loading ? "正在連接⋯" : "使用 Google 繼續"}</span>
+                  <span className="flex-1 text-center">{loading ? "正在連接⋯" : "Google 登入（尚未開放）"}</span>
                   <Icon name="arrow" className="size-4 text-slate transition group-hover:translate-x-0.5" />
                 </button>
                 <button
@@ -577,13 +584,14 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
                 </button>
                 <button
                   type="button"
+                  disabled={true}
                   onClick={() => setMethod("phone")}
                   className="group flex w-full items-center rounded-2xl border border-ink/12 bg-white px-4 py-3.5 text-sm font-extrabold shadow-sm transition hover:-translate-y-0.5 hover:border-teal/35 hover:shadow-lg"
                 >
                   <span className="grid size-9 place-items-center rounded-xl bg-coral-light text-coral-dark">
                     <Icon name="phone" className="size-4" />
                   </span>
-                  <span className="flex-1 text-center">使用手機號碼繼續</span>
+                  <span className="flex-1 text-center">手機登入（尚未開放）</span>
                   <Icon name="arrow" className="size-4 text-slate transition group-hover:translate-x-0.5" />
                 </button>
 
@@ -616,6 +624,7 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
                     <input
                       required
                       autoFocus
+                      name="name"
                       autoComplete="name"
                       placeholder="例如：林怡伶"
                       className="w-full rounded-2xl border border-ink/12 bg-white px-4 py-3.5 text-sm outline-none transition placeholder:text-slate/55 focus:border-teal focus:ring-4 focus:ring-mint/40"
@@ -626,6 +635,7 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
                   <span className="mb-2 block text-xs font-extrabold">Email</span>
                   <input
                     required
+                    name="email"
                     type="email"
                     autoFocus={!isSignup}
                     autoComplete="email"
@@ -636,10 +646,11 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
                 <label className="block">
                   <span className="mb-2 flex items-center justify-between text-xs font-extrabold">
                     密碼
-                    {!isSignup && <button type="button" className="font-bold text-teal hover:underline">忘記密碼？</button>}
+                    {!isSignup && <button type="button" disabled className="font-bold text-slate">忘記密碼（尚未開放）</button>}
                   </span>
                   <input
                     required
+                    name="password"
                     type="password"
                     minLength={8}
                     autoComplete={isSignup ? "new-password" : "current-password"}
@@ -736,13 +747,16 @@ function useStoredState<T>(key: string, initial: T) {
 export default function App() {
   const [activeNav, setActiveNav] = useState("總覽");
   const [tourStep, setTourStep] = useState<number | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    try {
-      return window.localStorage.getItem("collog-demo-session") === "active";
-    } catch {
-      return false;
-    }
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  useEffect(() => {
+    if (!supabase) { setAuthReady(true); return; }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(Boolean(session));
+      setAuthReady(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
   const [taskProjectViewId, setTaskProjectViewId] = useState<number | null>(null);
   const [chatProjectViewId, setChatProjectViewId] = useState<number | null>(null);
   const [filter, setFilter] = useState<"全部" | "待完成" | "已完成">("全部");
@@ -905,7 +919,7 @@ export default function App() {
     } catch {
       setTourStep(0);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const timers = tasks
@@ -1241,25 +1255,16 @@ export default function App() {
     setTourStep(null);
   }
 
-  function completeAuthentication() {
-    try {
-      window.localStorage.setItem("collog-demo-session", "active");
-    } catch {
-      // Demo access still works when storage is unavailable.
-    }
-    setIsAuthenticated(true);
-  }
-
-  function signOutOfDemo() {
-    try {
-      window.localStorage.removeItem("collog-demo-session");
-    } catch {
-      // Returning to the auth screen does not depend on storage.
-    }
+  function completeAuthentication() { setIsAuthenticated(true); }
+  async function signOutOfDemo() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) { window.alert(error.message); return; }
     setTourStep(null);
     setIsAuthenticated(false);
   }
 
+  if (!authReady) return <main className="p-8">正在確認登入狀態⋯</main>;
   if (!isAuthenticated) {
     return <AuthScreen onComplete={completeAuthentication} />;
   }
