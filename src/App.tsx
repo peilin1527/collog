@@ -340,15 +340,26 @@ function FirstUseTour({
   const top = Math.max(0, targetRect.top - gap);
   const right = Math.min(viewportWidth, targetRect.right + gap);
   const bottom = Math.min(viewportHeight, targetRect.bottom + gap);
-  const tooltipWidth = Math.min(336, viewportWidth - 32);
-  const tooltipLeft = Math.min(
-    viewportWidth - tooltipWidth - 16,
-    Math.max(16, targetRect.left + targetRect.width / 2 - tooltipWidth / 2),
-  );
-  const tooltipTop =
-    bottom + 232 < viewportHeight
-      ? bottom + 14
-      : Math.max(16, top - 218);
+  // Keep the tutorial entirely outside the highlighted rectangle.
+  const margin = 12;
+  const spacing = 14;
+  const regions = [
+    { x: margin, y: bottom + spacing, w: viewportWidth - 2 * margin, h: viewportHeight - bottom - spacing - margin },
+    { x: margin, y: margin, w: viewportWidth - 2 * margin, h: top - spacing - margin },
+    { x: right + spacing, y: margin, w: viewportWidth - right - spacing - margin, h: viewportHeight - 2 * margin },
+    { x: margin, y: margin, w: left - spacing - margin, h: viewportHeight - 2 * margin },
+  ];
+  const available = regions.filter((region) => region.w > 0 && region.h > 0);
+  const score = (region: typeof regions[number]) =>
+    Math.min(region.w, 336) * Math.min(region.h, 300) * (region.w >= 240 ? 1 : 0.25);
+  const region = available.sort((a, b) => score(b) - score(a))[0];
+  if (!region) return null;
+  const tooltipWidth = Math.min(336, region.w);
+  const tooltipLeft = Math.max(region.x, Math.min(
+    region.x + region.w - tooltipWidth,
+    targetRect.left + targetRect.width / 2 - tooltipWidth / 2,
+  ));
+  const tooltipTop = region.y;
 
   return (
     <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Collog 功能導覽">
@@ -363,7 +374,7 @@ function FirstUseTour({
 
       <div
         className="fixed rounded-3xl border border-white/60 bg-white p-5 text-ink shadow-2xl sm:p-6"
-        style={{ left: tooltipLeft, top: tooltipTop, width: tooltipWidth }}
+        style={{ left: tooltipLeft, top: tooltipTop, width: tooltipWidth, maxHeight: region.h, overflowY: "auto", overflowWrap: "anywhere" }}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-mint text-teal">
