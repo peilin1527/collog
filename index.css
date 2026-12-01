@@ -1,0 +1,63 @@
+@import url("https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@700&family=Noto+Sans+TC:wght@400;500;600;700;800;900&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans TC", sans-serif;
+  --color-canvas: #f7f5fb;
+  --color-ink: #27233f;
+  --color-ink-soft: #3b3561;
+  --color-slate: #77738c;
+  --color-teal: #6758a8;
+  --color-mint: #ddd6fe;
+  --color-coral: #ffad8f;
+  --color-coral-light: #fff0e9;
+  --color-coral-dark: #ad503b;
+  --color-lilac: #c7d2fe;
+  --color-sky: #bae6fd;
+}
+
+@keyframes celebrate-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--color-canvas);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-mint) 80%, transparent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-mint);
+  color: var(--color-ink);
+}
