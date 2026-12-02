@@ -556,7 +556,7 @@ function AuthScreen({ onComplete, onGuest }: { onComplete: () => void; onGuest: 
               {method === "phone" && phoneStep === "code"
                 ? "已將 6 位數驗證碼傳送到你的手機。展示模式下輸入任意 6 位數即可繼續。"
                 : isSignup
-                  ? "建立帳號後，就能邀請組員一起管理課程專案。"
+                  ? "建立帳號後，即可使用本機工作空間。"
                   : "繼續處理你的任務、會議與小組討論。"}
             </p>
 
@@ -570,16 +570,7 @@ function AuthScreen({ onComplete, onGuest }: { onComplete: () => void; onGuest: 
                   <label className="block text-xs font-bold">學號<input required maxLength={40} value={guestId} onChange={e => setGuestId(e.target.value)} className="mt-1 w-full rounded-xl border border-ink/15 p-3" /></label>
                   <button className="w-full rounded-xl bg-ink p-3 text-sm font-bold text-white" type="submit">開始使用 Collog</button>
                 </form>
-                <button
-                  type="button"
-                  disabled={true}
-                  onClick={() => completeDemo()}
-                  className="group flex w-full items-center rounded-2xl border border-ink/12 bg-white px-4 py-3.5 text-sm font-extrabold shadow-sm transition hover:-translate-y-0.5 hover:border-teal/35 hover:shadow-lg disabled:opacity-60"
-                >
-                  <span className="grid size-9 place-items-center rounded-xl bg-canvas text-lg font-black text-[#4285f4]">G</span>
-                  <span className="flex-1 text-center">{loading ? "正在連接⋯" : "Google 登入（尚未開放）"}</span>
-                  <Icon name="arrow" className="size-4 text-slate transition group-hover:translate-x-0.5" />
-                </button>
+                
                 <button
                   type="button"
                   onClick={() => setMethod("email")}
@@ -591,30 +582,19 @@ function AuthScreen({ onComplete, onGuest }: { onComplete: () => void; onGuest: 
                   <span className="flex-1 text-center">使用 Email {isSignup ? "註冊" : "登入"}</span>
                   <Icon name="arrow" className="size-4 text-slate transition group-hover:translate-x-0.5" />
                 </button>
-                <button
-                  type="button"
-                  disabled={true}
-                  onClick={() => setMethod("phone")}
-                  className="group flex w-full items-center rounded-2xl border border-ink/12 bg-white px-4 py-3.5 text-sm font-extrabold shadow-sm transition hover:-translate-y-0.5 hover:border-teal/35 hover:shadow-lg"
-                >
-                  <span className="grid size-9 place-items-center rounded-xl bg-coral-light text-coral-dark">
-                    <Icon name="phone" className="size-4" />
-                  </span>
-                  <span className="flex-1 text-center">手機登入（尚未開放）</span>
-                  <Icon name="arrow" className="size-4 text-slate transition group-hover:translate-x-0.5" />
-                </button>
+                
 
                 <div className="flex items-center gap-3 py-2">
                   <span className="h-px flex-1 bg-ink/10" />
-                  <span className="text-[11px] font-bold text-slate">安全且快速地開始</span>
+                  <span className="text-[11px] font-bold text-slate">選擇適合你的登入方式</span>
                   <span className="h-px flex-1 bg-ink/10" />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center">
                   {[
-                    ["lock", "資料保護"],
-                    ["users", "多人協作"],
-                    ["sparkles", "AI 整理"],
+                    ["lock", "本機儲存"],
+                    ["users", "協作展示"],
+                    ["sparkles", "摘要展示"],
                   ].map(([icon, label]) => (
                     <div key={label} className="rounded-2xl bg-white/65 px-2 py-3">
                       <Icon name={icon as IconName} className="mx-auto size-4 text-teal" />
@@ -784,6 +764,7 @@ export default function App() {
   }} />;
 }
 function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogout: () => Promise<void> }) {
+  const workspaceMembers = teamMembers.map(member => member.id === "yl" ? { ...member, name: identity.name, initials: identity.name.slice(0, 2) } : member);
   const [activeNav, setActiveNav] = useState("總覽");
   const [tourStep, setTourStep] = useState<number | null>(null);
   const isAuthenticated = true;
@@ -800,7 +781,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
   const [meetingProjectId, setMeetingProjectId] = useState(1);
   const [meetingFilterIds, setMeetingFilterIds] = useState<number[]>([]);
   const [meetingFilterOpen, setMeetingFilterOpen] = useState(false);
-  const [meetingParticipantIds, setMeetingParticipantIds] = useState(teamMembers.map((member) => member.id));
+  const [meetingParticipantIds, setMeetingParticipantIds] = useState(workspaceMembers.map((member) => member.id));
   const [focusedMeetingId, setFocusedMeetingId] = useState<number | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showProjectProgress, setShowProjectProgress] = useState(false);
@@ -860,7 +841,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       title: "專題進度會議",
       topic: "確認訪談招募進度、問卷初稿，以及下週工作分配。",
       voteBy: "今天 22:00 前完成票選",
-      participants: teamMembers.map((member) => member.id),
+      participants: workspaceMembers.map((member) => member.id),
       options: [
         { id: 11, label: "12/18（三）19:30", votes: 3 },
         { id: 12, label: "12/19（四）20:00", votes: 2 },
@@ -873,7 +854,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       id: 1,
       title: "專題進度會議",
       content: "第一輪訪談以 5 位有分組經驗的大學生為主，下週三前完成招募。",
-      author: "怡伶",
+      author: identity.name,
       time: "昨天 21:42",
       important: true,
       project: "資管專題",
@@ -926,8 +907,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
   ];
   const activeChatRoom = projectChatRooms.find((room) => room.id === chatAudienceId);
   const activeChatMembers = activeChatRoom
-    ? teamMembers.filter((member) => activeChatRoom.memberIds.includes(member.id))
-    : teamMembers;
+    ? workspaceMembers.filter((member) => activeChatRoom.memberIds.includes(member.id))
+    : workspaceMembers;
   const meetingProject = projects.find((project) => project.id === meetingProjectId) ?? selectedProject;
   const meetingProjectSubgroups = subgroups.filter((group) => group.project === meetingProject.name);
   const projectMessages = messages.filter(
@@ -1047,7 +1028,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
         id: Date.now(),
         title: noteTitle.trim() || "未命名討論",
         content: noteDraft.trim(),
-        author: "怡伶",
+        author: identity.name,
         time: "剛剛",
         important: importantNote,
         project: selectedProject.name,
@@ -1142,7 +1123,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
 
   function openMeetingModal() {
     setMeetingProjectId(selectedProject.id);
-    setMeetingParticipantIds(teamMembers.map((member) => member.id));
+    setMeetingParticipantIds(workspaceMembers.map((member) => member.id));
     setShowMeetingModal(true);
   }
 
@@ -1165,19 +1146,17 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       setAiThinking(true);
       const request = text.slice(3).trim();
       window.setTimeout(() => {
+        const recent = messages.filter(m => m.project === selectedProject.name && m.groupId === chatAudienceId && m.authorId !== "ai" && !m.text.startsWith("/ai")).slice(-8);
+        const bullets = (items: string[]) => items.length ? items.map(t => "・" + t).join("\n") : "目前沒有符合的紀錄。";
         let response = "";
-        if (/重點|整理|摘要|summary/i.test(request)) {
-          response =
-            "討論重點整理\n\n・家誠已完成訪談問題初稿並放到共用文件\n・文皓會補上現有協作工具的追問題目\n・組員需在明天開會前完成檢視與留言";
-        } else if (/待辦|任務|工作|task/i.test(request)) {
-          response =
-            "目前待辦事項\n\n1. 全體組員：明天會議前檢視訪談問題\n2. 文皓：補上協作工具相關追問\n3. 怡伶：會議後確認訪談版本並安排招募";
+        if (/待辦|任務|工作|task/i.test(request)) {
+          response = "目前待辦事項（規則式整理）\n\n" + bullets(tasks.filter(t => t.project === selectedProject.name && !t.done).map(t => t.title + "｜" + t.date));
         } else if (/決議|結論|decision/i.test(request)) {
-          response =
-            "目前可辨識的決議\n\n・訪談問題先以共用文件版本為基礎修改\n・所有回饋需在明天開會前完成\n\n若要保存，可以將這段內容複製到「討論紀錄」。";
+          response = "可能的討論決議（請人工確認）\n\n" + bullets(recent.filter(m => /決定|確認|同意|結論|就這樣/.test(m.text)).map(m => m.text));
+        } else if (/重點|整理|摘要|summary/i.test(request)) {
+          response = "近期討論摘錄（規則式整理）\n\n" + bullets(recent.map(m => (workspaceMembers.find(u => u.id === m.authorId)?.name || "組員") + "：" + m.text));
         } else {
-          response =
-            "我可以協助整理這個聊天室。試試以下指令：\n\n/ai 整理討論重點\n/ai 列出目前待辦\n/ai 找出已確認的決議";
+          response = "這是規則式展示助理，尚未串接 AI 模型。可輸入 /ai 整理討論重點、/ai 列出目前待辦、/ai 找出已確認的決議。";
         }
         setMessages((current) => [
           ...current,
@@ -1370,7 +1349,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                 }`}
               >
                 <span className={`size-2.5 shrink-0 rounded-full ${project.dot}`} />
-                <span className="truncate">{project.name}</span>
+                <span className="truncate">{project.name}</span>{initialProjects.some(p => p.id === project.id) && <span className="shrink-0 text-[10px] text-white/50">範例</span>}
               </button>
             ))}
           </div>
@@ -1844,7 +1823,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                   <button
                     onClick={() => {
                       setChatRoomName("");
-                      setChatRoomMembers(teamMembers.map((member) => member.id));
+                      setChatRoomMembers(workspaceMembers.map((member) => member.id));
                       setShowChatRoomModal(true);
                     }}
                     className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-teal/35 bg-white text-teal transition hover:border-teal hover:bg-mint/35"
@@ -1864,7 +1843,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                   {projectMessages.length ? (
                     projectMessages.map((message) => {
                       const ai = message.authorId === "ai";
-                      const author = teamMembers.find((member) => member.id === message.authorId) ?? teamMembers[0];
+                      const author = workspaceMembers.find((member) => member.id === message.authorId) ?? workspaceMembers[0];
                       const mine = message.authorId === "yl";
                       return (
                         <div key={message.id} className={`flex items-end gap-3 ${mine ? "flex-row-reverse" : ""}`}>
@@ -2179,7 +2158,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                       </div>
                       <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
                         <div className="flex -space-x-2">
-                          {teamMembers
+                          {workspaceMembers
                             .filter((member) => meeting.participants.includes(member.id))
                             .map((member) => (
                               <Avatar
@@ -2611,9 +2590,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             <label className="mb-2 flex cursor-pointer items-center gap-3 rounded-xl bg-mint/35 p-3 text-sm font-extrabold">
               <input
                 type="checkbox"
-                checked={chatRoomMembers.length === teamMembers.length}
+                checked={chatRoomMembers.length === workspaceMembers.length}
                 onChange={(event) =>
-                  setChatRoomMembers(event.target.checked ? teamMembers.map((member) => member.id) : [])
+                  setChatRoomMembers(event.target.checked ? workspaceMembers.map((member) => member.id) : [])
                 }
                 className="size-4 accent-teal"
               />
@@ -2622,7 +2601,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             </label>
 
             <div className="grid gap-2 sm:grid-cols-2">
-              {teamMembers.map((member) => {
+              {workspaceMembers.map((member) => {
                 const selected = chatRoomMembers.includes(member.id);
                 return (
                   <label
@@ -2689,7 +2668,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                     <div>
                       <p className="text-sm font-extrabold">{group.name}</p>
                       <div className="mt-2 flex -space-x-2">
-                        {teamMembers
+                        {workspaceMembers
                           .filter((member) => group.memberIds.includes(member.id))
                           .map((member) => (
                             <Avatar
@@ -2717,7 +2696,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                 className="mb-4 w-full rounded-xl border border-ink/12 bg-canvas px-4 py-3 text-sm outline-none focus:border-teal"
               />
               <div className="grid gap-2 sm:grid-cols-2">
-                {teamMembers.map((member) => {
+                {workspaceMembers.map((member) => {
                   const checked = subgroupDraftMembers.includes(member.id);
                   return (
                     <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-xl bg-canvas p-3">
@@ -2792,7 +2771,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              {teamMembers.map((member) => {
+              {workspaceMembers.map((member) => {
                 const work = memberSubtasks.find((item) => item.memberId === member.id);
                 const memberTasks = work?.tasks ?? [];
                 const memberFinished = memberTasks.filter((task) => task.done).length;
@@ -2978,7 +2957,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               </span>
               <h3 className="text-base font-extrabold">分享專案邀請連結</h3>
               <p className="mt-2 text-sm leading-6 text-slate">
-                組員開啟連結後即可加入專案，不需要另外設定任務或會議流程。
+                此連結僅供介面展示，目前尚未支援跨帳號加入或資料共享。
               </p>
             </div>
 
@@ -3005,9 +2984,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             <div className="mt-5 flex items-start gap-3 rounded-xl border border-ink/8 p-4">
               <Icon name="users" className="mt-0.5 size-4 shrink-0 text-teal" />
               <div>
-                <p className="text-sm font-bold">加入後可以做什麼？</p>
+                <p className="text-sm font-bold">未來多人協作功能</p>
                 <p className="mt-1 text-xs leading-5 text-slate">
-                  組員可以查看專案、更新自己的任務、票選會議時間並共同編輯討論紀錄。
+                  正式多人協作完成後，組員將能共享任務、會議及討論紀錄。
                 </p>
               </div>
             </div>
@@ -3064,7 +3043,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               value={meetingProjectId}
               onChange={(event) => {
                 setMeetingProjectId(Number(event.target.value));
-                setMeetingParticipantIds(teamMembers.map((member) => member.id));
+                setMeetingParticipantIds(workspaceMembers.map((member) => member.id));
               }}
               className="mb-5 w-full rounded-xl border border-ink/15 bg-canvas px-4 py-3 text-sm outline-none focus:border-teal focus:ring-2 focus:ring-mint"
             >
@@ -3145,9 +3124,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               <label className="mb-2 flex cursor-pointer items-center gap-3 rounded-xl bg-mint/35 p-3 text-sm font-extrabold">
                 <input
                   type="checkbox"
-                  checked={meetingParticipantIds.length === teamMembers.length}
+                  checked={meetingParticipantIds.length === workspaceMembers.length}
                   onChange={(event) =>
-                    setMeetingParticipantIds(event.target.checked ? teamMembers.map((member) => member.id) : [])
+                    setMeetingParticipantIds(event.target.checked ? workspaceMembers.map((member) => member.id) : [])
                   }
                   className="size-4 accent-teal"
                 />
@@ -3156,7 +3135,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               </label>
 
               <div className="grid gap-2 sm:grid-cols-2">
-                {teamMembers.map((member) => {
+                {workspaceMembers.map((member) => {
                   const selected = meetingParticipantIds.includes(member.id);
                   return (
                     <label
@@ -3264,9 +3243,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               <label className="mb-2 flex cursor-pointer items-center gap-3 rounded-xl bg-mint/35 p-3 text-sm font-extrabold">
                 <input
                   type="checkbox"
-                  checked={taskAssigneeIds.length === teamMembers.length}
+                  checked={taskAssigneeIds.length === workspaceMembers.length}
                   onChange={(event) =>
-                    setTaskAssigneeIds(event.target.checked ? teamMembers.map((member) => member.id) : [])
+                    setTaskAssigneeIds(event.target.checked ? workspaceMembers.map((member) => member.id) : [])
                   }
                   className="size-4 accent-teal"
                 />
@@ -3274,7 +3253,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                 全選所有組員
               </label>
               <div className="grid gap-2 sm:grid-cols-2">
-                {teamMembers.map((member) => {
+                {workspaceMembers.map((member) => {
                   const selected = taskAssigneeIds.includes(member.id);
                   return (
                     <label
@@ -3368,7 +3347,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               <div>
                 <p className="text-xs font-bold tracking-widest text-teal">NEW PROJECT</p>
                 <h2 className="mt-1 text-2xl font-extrabold">建立新專案</h2>
-                <p className="mt-2 text-sm text-slate">先填寫基本資訊，之後就能邀請組員加入。</p>
+                <p className="mt-2 text-sm text-slate">先填寫基本資訊，建立本機專案。</p>
               </div>
               <button
                 type="button"
@@ -3404,7 +3383,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                   <Icon name="link" className="size-4" />
                 </span>
                 <div>
-                  <p className="text-sm font-bold">建立後即可邀請組員</p>
+                  <p className="text-sm font-bold">邀請功能展示</p>
                   <p className="mt-1 text-xs leading-5 text-slate">系統會為專案準備任務、會議與討論紀錄空間，不需要額外設定流程。</p>
                 </div>
               </div>
