@@ -1295,7 +1295,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-ink text-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto bg-ink text-white lg:flex">
         <div className="flex h-28 items-end gap-3 px-8 pb-5">
           <span className="grid size-10 place-items-center rounded-xl bg-mint text-ink">
             <span className="h-4 w-4 rounded-full border-[5px] border-current" />
@@ -1377,7 +1377,7 @@ export default function App() {
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 px-3 py-2.5 text-xs font-bold text-white/60 transition hover:border-white/25 hover:bg-white/10 hover:text-white"
           >
             <Icon name="logout" className="size-4" />
-            登出展示帳號
+            登出帳號
           </button>
         </div>
       </aside>
@@ -1497,8 +1497,8 @@ export default function App() {
             <button
               type="button"
               onClick={signOutOfDemo}
-              aria-label="登出展示帳號"
-              className="order-3 flex h-10 items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-2.5 text-[11px] font-extrabold text-slate transition hover:border-coral/50 hover:text-coral-dark lg:hidden"
+              aria-label="登出帳號"
+              className="order-3 flex h-10 items-center gap-1.5 rounded-xl border border-ink/10 bg-white px-2.5 text-[11px] font-extrabold text-slate transition hover:border-coral/50 hover:text-coral-dark"
             >
               <Icon name="logout" className="size-3.5" />
               登出
