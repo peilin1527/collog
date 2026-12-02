@@ -179,7 +179,7 @@ const tourSteps = [
     target: "create-project",
     eyebrow: "多專案協作",
     title: "從這裡建立新專案",
-    description: "不同課程可以分開管理。建立完成後，Collog 會產生邀請連結，讓你快速找齊組員。",
+    description: "不同課程可以分開管理。建立完成後，Collog 會產生邀請連結，供展示使用；目前尚未支援跨帳號加入。",
   },
   {
     target: "nav-我的任務",
@@ -424,7 +424,9 @@ function FirstUseTour({
   );
 }
 
-function AuthScreen({ onComplete }: { onComplete: () => void }) {
+function AuthScreen({ onComplete, onGuest }: { onComplete: () => void; onGuest: (name: string, id: string) => void }) {
+  const [guestName, setGuestName] = useState("");
+  const [guestId, setGuestId] = useState("");
   const [mode, setMode] = useState<"login" | "signup">("signup");
   const [method, setMethod] = useState<"options" | "email" | "phone">("options");
   const [phoneStep, setPhoneStep] = useState<"number" | "code">("number");
@@ -561,6 +563,13 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
             {notice && <p role="status" className="mt-4 text-sm text-teal">{notice}</p>}
             {method === "options" && (
               <div className="mt-8 space-y-3">
+                <form className="space-y-3 rounded-2xl border border-teal/20 bg-white p-4" onSubmit={(e) => { e.preventDefault(); if (guestName.trim() && guestId.trim()) onGuest(guestName.trim(), guestId.trim()); }}>
+                  <p className="font-extrabold">快速體驗（免驗證）</p>
+                  <p className="text-xs text-slate">僅限此裝置的展示資料，可使用虛構姓名與學號。</p>
+                  <label className="block text-xs font-bold">姓名<input required maxLength={40} value={guestName} onChange={e => setGuestName(e.target.value)} className="mt-1 w-full rounded-xl border border-ink/15 p-3" /></label>
+                  <label className="block text-xs font-bold">學號<input required maxLength={40} value={guestId} onChange={e => setGuestId(e.target.value)} className="mt-1 w-full rounded-xl border border-ink/15 p-3" /></label>
+                  <button className="w-full rounded-xl bg-ink p-3 text-sm font-bold text-white" type="submit">開始使用 Collog</button>
+                </form>
                 <button
                   type="button"
                   disabled={true}
@@ -729,8 +738,8 @@ function AuthScreen({ onComplete }: { onComplete: () => void }) {
 }
 
 // Persist demo workspace data on this browser. No credentials are stored.
-function useStoredState<T>(key: string, initial: T) {
-  const storageKey = `collog-workspace-v1:${key}`;
+function useStoredState<T>(scope: string, key: string, initial: T) {
+  const storageKey = `collog-workspace-v2:${scope}:${key}`;
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
@@ -744,23 +753,45 @@ function useStoredState<T>(key: string, initial: T) {
   return [value, setValue] as const;
 }
 
+type WorkspaceIdentity = { key: string; name: string; guest: boolean };
+function readGuest(): WorkspaceIdentity | null {
+  try { const v = JSON.parse(localStorage.getItem("collog-guest") || "null"); return v && typeof v.key === "string" && v.key.startsWith("guest:") && typeof v.name === "string" ? { ...v, guest: true } : null; } catch { return null; }
+}
 export default function App() {
-  const [activeNav, setActiveNav] = useState("總覽");
-  const [tourStep, setTourStep] = useState<number | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [authReady, setAuthReady] = useState(false);
+  const [guest, setGuest] = useState<WorkspaceIdentity | null>(readGuest);
+  const [account, setAccount] = useState<WorkspaceIdentity | null>(null);
+  const [ready, setReady] = useState(!supabase);
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
+    if (!supabase) return;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAuthenticated(Boolean(session));
-      setAuthReady(true);
+      const u = session?.user;
+      setAccount(u ? { key: "account:" + u.id, name: String(u.user_metadata?.name || u.email || "使用者"), guest: false } : null);
+      setReady(true);
     });
     return () => subscription.unsubscribe();
   }, []);
+  if (!ready) return <main className="p-8">正在確認登入狀態⋯</main>;
+  const identity = account || guest;
+  if (!identity) return <AuthScreen onComplete={() => {}} onGuest={(name, id) => {
+    const v = { key: "guest:" + id.toUpperCase(), name, guest: true };
+    try { localStorage.setItem("collog-guest", JSON.stringify(v)); } catch {}
+    setGuest(v);
+  }} />;
+  return <Workspace key={identity.key} identity={identity} onLogout={async () => {
+    if (account && supabase) { const { error } = await supabase.auth.signOut(); if (error) { window.alert(error.message); return; } }
+    try { localStorage.removeItem("collog-guest"); } catch {}
+    setGuest(null);
+  }} />;
+}
+function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogout: () => Promise<void> }) {
+  const [activeNav, setActiveNav] = useState("總覽");
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const isAuthenticated = true;
+  const tourKey = "collog-first-use-tour:" + identity.key;
   const [taskProjectViewId, setTaskProjectViewId] = useState<number | null>(null);
   const [chatProjectViewId, setChatProjectViewId] = useState<number | null>(null);
   const [filter, setFilter] = useState<"全部" | "待完成" | "已完成">("全部");
-  const [tasks, setTasks] = useStoredState("tasks", initialTasks);
+  const [tasks, setTasks] = useStoredState(identity.key, "tasks", initialTasks);
   const [celebration, setCelebration] = useState<{ title: string; message: string } | null>(null);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>(["yl"]);
@@ -784,9 +815,9 @@ export default function App() {
   const [subgroupDraftMembers, setSubgroupDraftMembers] = useState<string[]>([]);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
-  const [remindedTaskIds, setRemindedTaskIds] = useStoredState<number[]>("remindedTaskIds", []);
-  const [projects, setProjects] = useStoredState("projects", initialProjects);
-  const [selectedProjectId, setSelectedProjectId] = useStoredState("selectedProjectId", 1);
+  const [remindedTaskIds, setRemindedTaskIds] = useStoredState<number[]>(identity.key, "remindedTaskIds", []);
+  const [projects, setProjects] = useStoredState(identity.key, "projects", initialProjects);
+  const [selectedProjectId, setSelectedProjectId] = useStoredState(identity.key, "selectedProjectId", 1);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [importantNote, setImportantNote] = useState(false);
@@ -794,7 +825,7 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState("");
   const [chatAudienceId, setChatAudienceId] = useState("all");
   const [aiThinking, setAiThinking] = useState(false);
-  const [messages, setMessages] = useStoredState<ChatMessage[]>("messages", [
+  const [messages, setMessages] = useStoredState<ChatMessage[]>(identity.key, "messages", [
     {
       id: 1,
       project: "資管專題",
@@ -817,12 +848,12 @@ export default function App() {
       time: "19:31",
     },
   ]);
-  const [subgroups, setSubgroups] = useStoredState<Subgroup[]>("subgroups", [
+  const [subgroups, setSubgroups] = useStoredState<Subgroup[]>(identity.key, "subgroups", [
     { id: "research", project: "資管專題", name: "使用者研究小組", memberIds: ["yl", "jc", "wh"] },
   ]);
-  const [chatRooms, setChatRooms] = useStoredState<ChatRoom[]>("chatRooms", []);
-  const [meetingVotes, setMeetingVotes] = useStoredState<Record<number, number[] | number>>("meetingVotes", {});
-  const [meetings, setMeetings] = useStoredState<Meeting[]>("meetings", [
+  const [chatRooms, setChatRooms] = useStoredState<ChatRoom[]>(identity.key, "chatRooms", []);
+  const [meetingVotes, setMeetingVotes] = useStoredState<Record<number, number[] | number>>(identity.key, "meetingVotes", {});
+  const [meetings, setMeetings] = useStoredState<Meeting[]>(identity.key, "meetings", [
     {
       id: 1,
       project: "資管專題",
@@ -837,7 +868,7 @@ export default function App() {
       ],
     },
   ]);
-  const [notes, setNotes] = useStoredState("notes", [
+  const [notes, setNotes] = useStoredState(identity.key, "notes", [
     {
       id: 1,
       title: "專題進度會議",
@@ -915,7 +946,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      if (!window.localStorage.getItem("collog-first-use-tour")) setTourStep(0);
+      if (!window.localStorage.getItem(tourKey)) setTourStep(0);
     } catch {
       setTourStep(0);
     }
@@ -1248,26 +1279,14 @@ export default function App() {
 
   function finishTour() {
     try {
-      window.localStorage.setItem("collog-first-use-tour", "completed");
+      window.localStorage.setItem(tourKey, "completed");
     } catch {
       // The tour still closes when storage is unavailable.
     }
     setTourStep(null);
   }
 
-  function completeAuthentication() { setIsAuthenticated(true); }
-  async function signOutOfDemo() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) { window.alert(error.message); return; }
-    setTourStep(null);
-    setIsAuthenticated(false);
-  }
-
-  if (!authReady) return <main className="p-8">正在確認登入狀態⋯</main>;
-  if (!isAuthenticated) {
-    return <AuthScreen onComplete={completeAuthentication} />;
-  }
+  const signOutOfDemo = onLogout;
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -1365,11 +1384,12 @@ export default function App() {
         </div>
 
         <div className="mt-auto border-t border-white/10 p-5">
+          <button className="mb-2 w-full rounded-xl border border-white/20 p-2 text-xs" onClick={() => { setActiveNav("總覽"); setTourStep(0); }}>重新觀看使用指南</button>
           <div className="flex items-center gap-3 rounded-xl p-2">
-            <Avatar initials="YL" color="bg-coral text-ink" />
+            <Avatar initials={identity.name.slice(0, 2)} color="bg-coral text-ink" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold">怡伶</span>
-              <span className="block truncate text-xs text-white/45">專案組長</span>
+              <span className="block truncate text-sm font-bold">{identity.name}</span>
+              <span className="block truncate text-xs text-white/45">{identity.guest ? "快速體驗" : "正式帳號"}・本機儲存</span>
             </span>
           </div>
           <button
@@ -1775,7 +1795,7 @@ export default function App() {
               <p className="mb-2 text-sm font-bold text-teal">{selectedProject.name}</p>
               <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">小組聊天室</h1>
               <p className="mt-3 text-sm text-slate">
-                討論想法、快速確認進度，或輸入 <strong className="text-teal">/ai</strong> 請 AI 協助整理。
+                討論想法、快速確認進度，或輸入 <strong className="text-teal">/ai</strong> 請 AI 模擬助理協助整理。
               </p>
             </section>
 
