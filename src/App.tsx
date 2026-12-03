@@ -138,9 +138,43 @@ type Meeting = {
   topic: string;
   voteBy: string;
   participants: string[];
-  options: { id: number; label: string; votes: number }[];
+  options: { id: number; label: string; votes: number; start?: string }[];
+  meetUrl?: string;
 };
 
+type ProjectResource = { id: number; projectId: number; title: string; url: string };
+function googleLink(raw: string, meetOnly = false) {
+  try { const u = new URL(raw.trim()); return u.protocol === "https:" && (meetOnly ? u.hostname === "meet.google.com" : ["drive.google.com","docs.google.com","slides.google.com","sheets.google.com","forms.google.com"].includes(u.hostname)) ? u.href : null; } catch { return null; }
+}
+function calendarUrl(title: string, details: string, dates?: string) {
+  const q = new URLSearchParams({action:"TEMPLATE", text:title, details});
+  if (dates) q.set("dates", dates);
+  return "https://calendar.google.com/calendar/render?" + q.toString();
+}
+function taskCalendar(task: Task) {
+  let date = task.deadline;
+  if (!date && /^(今天|明天)$/.test(task.date)) {
+    const d = new Date(); if (task.date === "明天") d.setDate(d.getDate()+1);
+    date = [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  }
+  let dates: string | undefined;
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const d = new Date(date+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+1);
+    dates = date.replace(/-/g,"")+"/"+d.toISOString().slice(0,10).replace(/-/g,"");
+  }
+  return calendarUrl(task.title, "Collog｜"+task.project+"｜截止："+task.date, dates);
+}
+function meetingCalendar(meeting: Meeting, option: Meeting["options"][number]) {
+  let dates: string | undefined;
+  if (option.start) {
+    const d = new Date(option.start);
+    if (!Number.isNaN(d.getTime())) {
+      const fmt = (v: Date) => v.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+      dates = fmt(d)+"/"+fmt(new Date(d.getTime()+3600000));
+    }
+  }
+  return calendarUrl("候選會議："+meeting.title, meeting.project+"｜"+option.label+"\n"+meeting.topic+"\n"+(meeting.meetUrl||"")+"\n請確認正式時間；預設一小時。",dates);
+}
 type ChatMessage = {
   id: number;
   project: string;
@@ -798,6 +832,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
   const [reminderOpen, setReminderOpen] = useState(false);
   const [remindedTaskIds, setRemindedTaskIds] = useStoredState<number[]>(identity.key, "remindedTaskIds", []);
   const [projects, setProjects] = useStoredState(identity.key, "projects", initialProjects);
+  const [resources, setResources] = useStoredState<ProjectResource[]>(identity.key, "googleResources", []);
   const [selectedProjectId, setSelectedProjectId] = useStoredState(identity.key, "selectedProjectId", 1);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
@@ -1111,6 +1146,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
         options: slots.map((slot, index) => ({
           id: id + index + 1,
           label: formatSlot(slot),
+          start: slot,
           votes: 0,
         })),
       },
@@ -1209,6 +1245,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
     const projectName = selectedProject.name;
     const remainingProjects = projects.filter((project) => project.id !== selectedProject.id);
     setProjects(remainingProjects);
+    setResources(current => current.filter(r => r.projectId !== selectedProject.id));
     setTasks((current) => current.filter((task) => task.project !== projectName));
     setMeetings((current) => current.filter((meeting) => meeting.project !== projectName));
     setNotes((current) => current.filter((note) => note.project !== projectName));
@@ -1571,7 +1608,15 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                           </div>
                         </div>
 
-                        <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
+                        <div className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs">
+                        <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>
+                        {meeting.options.map(option => <a key={option.id} href={meetingCalendar(meeting,option)} target="_blank" rel="noopener noreferrer" className="block font-bold text-teal hover:underline">{option.label}・加入日曆{!option.start && "（請手動確認日期）"}</a>)}
+                        <div className="flex flex-wrap gap-3">
+                          <a href={meeting.meetUrl || "https://meet.google.com/"} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">{meeting.meetUrl ? "前往 Google Meet" : "開啟 Google Meet"}</a>
+                          <button type="button" className="font-bold text-teal hover:underline" onClick={() => { const raw = window.prompt("貼上 Google Meet 連結（留空可移除）",meeting.meetUrl || ""); if(raw === null) return; const url = googleLink(raw,true); if(raw.trim() && !url) { window.alert("請輸入有效的 https://meet.google.com/ 連結"); return; } setMeetings(old => old.map(m => m.id === meeting.id ? {...m,meetUrl:url || undefined} : m)); }}>設定會議連結</button>
+                        </div>
+                      </div>
+                      <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
                           <span className="text-xs font-bold text-coral-dark">
                             {projectTasks.filter((task) => !task.done).length} 項待完成
                           </span>
@@ -1643,6 +1688,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                                 <Icon name="calendar" className="size-3" />
                                 {task.date} 截止
                               </span>
+                              <a href={taskCalendar(task)} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">加入 Google 日曆</a>
                               {task.reminderText && (
                                 <span className="flex items-center gap-1 text-teal">
                                   <Icon name="bell" className="size-3" />
@@ -2454,6 +2500,21 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             </div>
           </section>
 
+          <section className="mb-6 rounded-3xl border border-ink/8 bg-white p-5 sm:p-7">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div><h2 className="text-xl font-extrabold">專案資源</h2><p className="text-xs text-slate">Google Drive、文件與簡報連結・僅儲存於此裝置</p></div>
+              <select aria-label="資源所屬專案" value={selectedProject.id} onChange={e => setSelectedProjectId(Number(e.target.value))} className="rounded-xl border border-ink/10 p-2 text-sm">{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            </div>
+            <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const data = new FormData(f); const title = String(data.get("resourceTitle")||"").trim(); const url = googleLink(String(data.get("resourceUrl")||"")); if(!title || !url) { window.alert("請輸入名稱及有效的 Google 文件或 Drive HTTPS 連結"); return; } setResources(old => [...old,{id:Date.now(),projectId:selectedProject.id,title,url}]); f.reset(); }}>
+              <input name="resourceTitle" required maxLength={100} placeholder="資源名稱" className="min-w-0 rounded-xl border border-ink/10 p-3 text-sm"/>
+              <input name="resourceUrl" required type="url" placeholder="https://drive.google.com/..." className="min-w-0 flex-1 rounded-xl border border-ink/10 p-3 text-sm"/>
+              <button type="submit" className="rounded-xl bg-ink px-4 py-3 text-sm font-bold text-white">新增連結</button>
+            </form>
+            <div className="mt-4 space-y-2">
+              {resources.filter(r => r.projectId === selectedProject.id).map(r => <div key={r.id} className="flex items-center gap-3 rounded-xl bg-canvas p-3"><Icon name="link" className="size-4 shrink-0 text-teal"/><a href={googleLink(r.url)||undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-sm font-bold text-teal hover:underline">{r.title}</a><button type="button" aria-label={"移除 "+r.title} onClick={() => setResources(old => old.filter(x => x.id !== r.id))} className="text-xs text-slate">移除</button></div>)}
+              {!resources.some(r => r.projectId === selectedProject.id) && <p className="text-sm text-slate">尚未新增資源。文件權限仍由 Google 管理。</p>}
+            </div>
+          </section>
           <div>
             <section className="rounded-3xl border border-ink/8 bg-white p-5 sm:p-7">
               <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -2506,6 +2567,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                       }`}
                     >
                       {task.date}
+                      <a href={taskCalendar(task)} target="_blank" rel="noopener noreferrer" className="ml-2 font-bold text-teal hover:underline">Google 日曆</a>
                     </span>
                   </div>
                 ))}
