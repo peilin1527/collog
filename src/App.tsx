@@ -188,10 +188,10 @@ type Subgroup = { id: string; project: string; name: string; memberIds: string[]
 type ChatRoom = { id: string; project: string; name: string; memberIds: string[] };
 
 const initialTasks: Task[] = [
-  { id: 1, title: "完成使用者訪談問題", project: "資管專題", date: "今天", done: false, urgent: true },
-  { id: 2, title: "整理競品分析簡報", project: "行銷管理", date: "明天", done: false, urgent: false },
-  { id: 3, title: "確認期末報告架構", project: "服務設計", date: "12/18", done: false, urgent: false },
-  { id: 4, title: "建立問卷初稿", project: "資管專題", date: "12/16", done: true, urgent: false },
+  { id: 1, title: "完成使用者訪談問題", project: "資管專題", date: "12/3", deadline: "2026-12-03", done: false, urgent: true },
+  { id: 2, title: "整理競品分析簡報", project: "行銷管理", date: "12/4", deadline: "2026-12-04", done: false, urgent: false },
+  { id: 3, title: "確認期末報告架構", project: "服務設計", date: "12/18", deadline: "2026-12-18", done: false, urgent: false },
+  { id: 4, title: "建立問卷初稿", project: "資管專題", date: "12/16", deadline: "2026-12-16", done: true, urgent: false },
 ];
 
 const navItems: { label: string; icon: IconName }[] = [
@@ -758,7 +758,22 @@ function useStoredState<T>(scope: string, key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
-      return raw === null ? initial : JSON.parse(raw) as T;
+      if (raw === null) return initial;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved) && Array.isArray(initial)) {
+        if (key === "tasks") return saved.map(t => {
+          const sample = initialTasks.find(x => x.id === t.id && x.title === t.title && x.project === t.project);
+          return sample && !t.deadline ? {...t, deadline:sample.deadline, date:sample.date} : t;
+        }) as T;
+        if (key === "meetings") return saved.map(m => {
+          const sample = (initial as Meeting[]).find(x => x.id === m.id && x.title === m.title && x.project === m.project);
+          return sample && Array.isArray(m.options) ? {...m, options:m.options.map((o: Meeting["options"][number]) => {
+            const match = sample.options.find(x => x.id === o.id);
+            return match && !o.start ? {...o, start:match.start, label:match.label} : o;
+          })} : m;
+        }) as T;
+      }
+      return saved as T;
     } catch { return initial; }
   });
   useEffect(() => {
@@ -775,7 +790,7 @@ function WorkspaceCalendar({ tasks, meetings, projects }: { tasks: Task[]; meeti
   const [month,setMonth] = useState(() => new Date(new Date().getFullYear(),new Date().getMonth(),1));
   const [day,setDay] = useState(today);
   const [project,setProject] = useState("all");
-  const [showDone,setShowDone] = useState(false);
+  const [showDone,setShowDone] = useState(true);
   const events: {id:string; day:string; title:string; project:string; kind:string; url:string; done?:boolean; detail:string}[] = [];
   const undated: {id:string; title:string; project:string; detail:string; url:string}[] = [];
   for(const t of tasks) {
@@ -931,9 +946,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       voteBy: "今天 22:00 前完成票選",
       participants: workspaceMembers.map((member) => member.id),
       options: [
-        { id: 11, label: "12/18（三）19:30", votes: 3 },
-        { id: 12, label: "12/19（四）20:00", votes: 2 },
-        { id: 13, label: "12/20（五）18:30", votes: 1 },
+        { id: 11, label: "12/18（五）19:30", start: "2026-12-18T19:30", votes: 3 },
+        { id: 12, label: "12/19（六）20:00", start: "2026-12-19T20:00", votes: 2 },
+        { id: 13, label: "12/20（日）18:30", start: "2026-12-20T18:30", votes: 1 },
       ],
     },
   ]);
