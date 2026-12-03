@@ -184,6 +184,53 @@ type ChatMessage = {
   groupId?: string;
 };
 
+
+function summarizeDiscussion(messages: ChatMessage[], nameOf: (id:string)=>string) {
+  const groups = [
+    {title:"進度與分工", pattern:/完成|負責|我來|我做|整理|製作|進度|交付|處理|分工|準備|修改|測試/},
+    {title:"時程與會議", pattern:/開會|會議|時間|截止|期限|週[一二三四五六日末]|星期|明天|今天|\d{1,2}\/\d{1,2}|\d{1,2}點/},
+    {title:"方案與決議", pattern:/建議|決定|確認|方案|先不|不要|改成|採用|同意|可以考慮|就這樣/},
+    {title:"問題與待確認", pattern:/[？?]|是否|能不能|怎麼|卡住|問題|還沒|不確定|需要確認/},
+    {title:"其他討論", pattern:/./}
+  ];
+  const buckets: {text:string; names:Set<string>; norm:string; count:number}[][] = groups.map(()=>[]);
+  const normalize = (v:string)=>v.toLowerCase().replace(/[\s\p{P}\p{S}]/gu,"");
+  const similar = (a:string,b:string) => {
+    if(a===b) return true;
+    if(Math.min(a.length,b.length)<6) return false;
+    if((a.includes(b)||b.includes(a)) && Math.min(a.length,b.length)/Math.max(a.length,b.length)>=0.85) return true;
+    return false;
+  };
+  let ignored=0;
+  for(const m of messages) {
+    const clauses=m.text.split(/[\n。！？!?；;]+/).map(x=>x.trim()).filter(Boolean);
+    for(let clause of clauses) {
+      const original=clause;
+      if(/^(?:哈+|呵+|嗯+|喔+|哦+|好+|好的|收到|ok|okay|謝謝|感謝|讚|了解|同意|沒問題|可以|對|是的|笑死|晚安|早安)[\s~～！!。👍😂🤣]*$/i.test(clause) || !/[\p{L}\p{N}]/u.test(clause)) {ignored++;continue;}
+      clause=clause.replace(/^(?:好[的啦]?|嗯+|喔+|那|對了|我覺得)[，,、\s]+/,"").replace(/^(?:那我|我就|我)(?:來|負責|會|可以)/,"").replace(/(?:好了|吧|啦|喔|哦)$/,"").trim();
+      if(!clause) continue;
+      const norm=normalize(clause);
+      if(!norm) continue;
+      const idx=groups.findIndex(g=>g.pattern.test(original));
+      const bucket=buckets[Math.max(0,idx)];
+      const existing=bucket.find(e=>similar(e.norm,norm));
+      if(existing) {existing.names.add(nameOf(m.authorId));existing.count++;continue;}
+      bucket.push({text:clause,norm,names:new Set([nameOf(m.authorId)]),count:1});
+    }
+  }
+  const total=buckets.reduce((n,b)=>n+b.length,0);
+  if(!total) return "目前沒有足夠的實質討論可整理。請先在聊天室討論專案內容。";
+  const lines=["近期討論重點（規則式整理）","分析 "+messages.length+" 則訊息，整理出 "+total+" 項不同內容。"];
+  for(let i=0;i<groups.length;i++) {
+    if(!buckets[i].length) continue;
+    lines.push("",groups[i].title);
+    for(const e of buckets[i].slice(0,5)) lines.push("・"+e.text+"（"+Array.from(e.names).join("、")+"）");
+    if(buckets[i].length>5) lines.push("另有 "+(buckets[i].length-5)+" 項相關內容，請查看原始討論。");
+  }
+  lines.push("","已略過簡短回覆與閒聊，合併近似內容。分類僅供參考，並非已確認決議。");
+  return lines.join("\n");
+}
+
 type Subgroup = { id: string; project: string; name: string; memberIds: string[] };
 type ChatRoom = { id: string; project: string; name: string; memberIds: string[] };
 
@@ -1250,15 +1297,17 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       setAiThinking(true);
       const request = text.slice(3).trim();
       window.setTimeout(() => {
-        const recent = messages.filter(m => m.project === selectedProject.name && m.groupId === chatAudienceId && m.authorId !== "ai" && !m.text.startsWith("/ai")).slice(-8);
+        const recent = messages.filter(m => m.project === selectedProject.name && (chatAudienceId === "all" ? !m.groupId || m.groupId === "all" : m.groupId === chatAudienceId) && m.authorId !== "ai" && !m.text.trim().toLowerCase().startsWith("/ai")).slice(-40);
         const bullets = (items: string[]) => items.length ? items.map(t => "・" + t).join("\n") : "目前沒有符合的紀錄。";
         let response = "";
-        if (/待辦|任務|工作|task/i.test(request)) {
+        if (/重點|摘要|summary/i.test(request)) {
+          response = summarizeDiscussion(recent, id => workspaceMembers.find(u => u.id === id)?.name || "組員");
+        } else if (/待辦|任務|工作|task/i.test(request)) {
           response = "目前待辦事項（規則式整理）\n\n" + bullets(tasks.filter(t => t.project === selectedProject.name && !t.done).map(t => t.title + "｜" + t.date));
         } else if (/決議|結論|decision/i.test(request)) {
           response = "可能的討論決議（請人工確認）\n\n" + bullets(recent.filter(m => /決定|確認|同意|結論|就這樣/.test(m.text)).map(m => m.text));
         } else if (/重點|整理|摘要|summary/i.test(request)) {
-          response = "近期討論摘錄（規則式整理）\n\n" + bullets(recent.map(m => (workspaceMembers.find(u => u.id === m.authorId)?.name || "組員") + "：" + m.text));
+          response = summarizeDiscussion(recent, id => workspaceMembers.find(u => u.id === id)?.name || "組員");
         } else {
           response = "這是規則式展示助理，尚未串接 AI 模型。可輸入 /ai 整理討論重點、/ai 列出目前待辦、/ai 找出已確認的決議。";
         }
