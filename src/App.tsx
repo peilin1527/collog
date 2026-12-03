@@ -198,6 +198,7 @@ const navItems: { label: string; icon: IconName }[] = [
   { label: "總覽", icon: "home" },
   { label: "我的任務", icon: "check" },
   { label: "會議", icon: "calendar" },
+  { label: "行事曆", icon: "calendar" },
   { label: "討論紀錄", icon: "note" },
   { label: "聊天室", icon: "chat" },
 ];
@@ -765,6 +766,58 @@ function useStoredState<T>(scope: string, key: string, initial: T) {
     catch { console.warn(`Unable to save ${storageKey}`); }
   }, [storageKey, value]);
   return [value, setValue] as const;
+}
+
+
+function WorkspaceCalendar({ tasks, meetings, projects }: { tasks: Task[]; meetings: Meeting[]; projects: typeof initialProjects }) {
+  const dateKey = (d: Date) => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+  const today = dateKey(new Date());
+  const [month,setMonth] = useState(() => new Date(new Date().getFullYear(),new Date().getMonth(),1));
+  const [day,setDay] = useState(today);
+  const [project,setProject] = useState("all");
+  const [showDone,setShowDone] = useState(false);
+  const events: {id:string; day:string; title:string; project:string; kind:string; url:string; done?:boolean; detail:string}[] = [];
+  const undated: {id:string; title:string; project:string; detail:string; url:string}[] = [];
+  for(const t of tasks) {
+    if ((!showDone && t.done) || (project !== "all" && t.project !== project)) continue;
+    if(t.deadline && /^\d{4}-\d{2}-\d{2}$/.test(t.deadline)) events.push({id:"t"+t.id,day:t.deadline,title:t.title,project:t.project,kind:"任務截止",url:taskCalendar(t),done:t.done,detail:t.date});
+    else undated.push({id:"t"+t.id,title:t.title,project:t.project,detail:t.date,url:taskCalendar(t)});
+  }
+  for(const m of meetings) {
+    if(project !== "all" && m.project !== project) continue;
+    for(const o of m.options) {
+      if(o.start && !Number.isNaN(new Date(o.start).getTime())) events.push({id:"m"+m.id+"-"+o.id,day:dateKey(new Date(o.start)),title:m.title,project:m.project,kind:"候選會議",url:meetingCalendar(m,o),detail:o.label});
+      else undated.push({id:"m"+m.id+"-"+o.id,title:m.title,project:m.project,detail:o.label+"（候選會議）",url:meetingCalendar(m,o)});
+    }
+  }
+  const offset = (month.getDay()+6)%7;
+  const count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  const move = (n:number) => { const d=new Date(month.getFullYear(),month.getMonth()+n,1); setMonth(d); setDay(dateKey(d)); };
+  const color = (name:string) => projects.find(p=>p.name===name)?.dot || "bg-teal";
+  const selected = events.filter(e=>e.day===day);
+  return <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-8 lg:px-12">
+    <div><h1 className="text-3xl font-extrabold">個人行事曆</h1><p className="mt-2 text-sm text-slate">集中查看跨專案任務與候選會議，避免時程衝突。</p></div>
+    <section className="rounded-3xl border border-ink/8 bg-white p-3 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button aria-label="上個月" onClick={()=>move(-1)} className="rounded-lg border border-ink/10 px-3 py-2">‹</button>
+          <h2 className="text-lg font-extrabold">{month.getFullYear()} 年 {month.getMonth()+1} 月</h2>
+          <button aria-label="下個月" onClick={()=>move(1)} className="rounded-lg border border-ink/10 px-3 py-2">›</button>
+          <button onClick={()=>{setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1));setDay(today);}} className="rounded-lg bg-mint/40 px-3 py-2 text-xs font-bold">今天</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs"><select aria-label="篩選專案" value={project} onChange={e=>setProject(e.target.value)} className="rounded-lg border border-ink/10 p-2"><option value="all">所有專案</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select><label className="flex items-center gap-1"><input type="checkbox" checked={showDone} onChange={e=>setShowDone(e.target.checked)}/>顯示已完成</label></div>
+      </div>
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {["一","二","三","四","五","六","日"].map(d=><div key={d} className="py-2 text-center text-xs font-bold text-slate">{d}</div>)}
+        {Array.from({length:offset},(_,i)=><div key={"blank"+i}/>)}
+        {Array.from({length:count},(_,i)=>{const key=dateKey(new Date(month.getFullYear(),month.getMonth(),i+1));const items=events.filter(e=>e.day===key);return <button key={key} aria-label={key+"，"+items.length+" 個事項"} onClick={()=>setDay(key)} className={"min-w-0 min-h-14 rounded-xl border p-1 text-left sm:min-h-24 sm:p-2 "+(day===key?"border-teal bg-mint/35":"border-ink/8 hover:bg-canvas")}><span className={"text-xs font-bold "+(key===today?"text-teal underline":"")}>{i+1}</span><div className="mt-1 flex flex-wrap gap-1 sm:hidden">{items.slice(0,4).map(e=><span key={e.id} className={"size-2 rounded-full "+color(e.project)}/>)}{items.length>4&&<span className="text-[9px]">+{items.length-4}</span>}</div><div className="mt-1 hidden space-y-1 sm:block">{items.slice(0,2).map(e=><div key={e.id} className="flex items-center gap-1 rounded bg-canvas px-1 py-0.5 text-[10px]"><span className={"size-2 shrink-0 rounded-full "+color(e.project)}/><span className="truncate">{e.title}</span></div>)}{items.length>2&&<span className="text-[10px] text-slate">+{items.length-2} 項</span>}</div></button>;})}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-3">{projects.map(p=><span key={p.id} className="flex items-center gap-1 text-xs text-slate"><span className={"size-2.5 rounded-full "+p.dot}/>{p.name}</span>)}</div>
+    </section>
+    <section className="rounded-3xl border border-ink/8 bg-white p-5"><h2 className="mb-3 text-lg font-extrabold">{day}・當日事項</h2>{selected.length===0&&<p className="text-sm text-slate">當日沒有已設定日期的事項。</p>}{selected.map(e=><div key={e.id} className="mb-2 flex flex-wrap items-center gap-3 rounded-xl bg-canvas p-3"><span className={"size-3 rounded-full "+color(e.project)}/><div className="min-w-0 flex-1"><p className={"break-words text-sm font-bold "+(e.done?"line-through":"")}>{e.title}</p><p className="text-xs text-slate">{e.project}・{e.kind}・{e.detail}</p></div><a href={e.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-teal">加入 Google 日曆</a></div>)}</section>
+    {undated.length>0&&<section className="rounded-3xl border border-ink/8 bg-white p-5"><h2 className="text-base font-extrabold">待確認完整日期</h2><p className="mb-3 text-xs text-slate">舊範例資料缺少完整日期，不自動推測年份或日期。</p>{undated.map(e=><div key={e.id} className="border-t border-ink/8 py-2 text-sm">{e.title} <span className="text-xs text-slate">・{e.project}・{e.detail}</span></div>)}</section>}
+    <p className="text-xs text-slate">候選會議尚未正式確認；此行事曆只顯示本機資料，不會讀取 Google 日曆。</p>
+  </div>;
 }
 
 type WorkspaceIdentity = { key: string; name: string; guest: boolean };
@@ -2243,6 +2296,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               </section>
             )}
           </div>
+        ) : activeNav === "行事曆" ? (
+          <WorkspaceCalendar tasks={tasks} meetings={meetings} projects={projects} />
         ) : activeNav === "討論紀錄" ? (
           <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
             <section className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
