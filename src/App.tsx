@@ -193,7 +193,7 @@ function summarizeDiscussion(messages: ChatMessage[], nameOf: (id:string)=>strin
     {title:"問題與待確認", pattern:/[？?]|是否|能不能|怎麼|卡住|問題|還沒|不確定|需要確認/},
     {title:"其他討論", pattern:/./}
   ];
-  const buckets: {text:string; names:Set<string>; norm:string; count:number}[][] = groups.map(()=>[]);
+  const buckets: {text:string; names:Set<string>; norm:string; count:number; followups:string[]; last:number}[][] = groups.map(()=>[]);
   const normalize = (v:string)=>v.toLowerCase().replace(/[\s\p{P}\p{S}]/gu,"");
   const similar = (a:string,b:string) => {
     if(a===b) return true;
@@ -202,10 +202,31 @@ function summarizeDiscussion(messages: ChatMessage[], nameOf: (id:string)=>strin
     return false;
   };
   let ignored=0;
-  for(const m of messages) {
+  let anchor: (typeof buckets)[number][number] | undefined;
+  for(const [index,m] of messages.entries()) {
     const clauses=m.text.split(/[\n。！？!?；;]+/).map(x=>x.trim()).filter(Boolean);
     for(let clause of clauses) {
       const original=clause;
+      const speaker=nameOf(m.authorId);
+      const compact=clause.replace(/[\s，,、]/g,"");
+      const claim=/^(?:好|可以|沒問題|那)?(?:那)?我(?:就|也)?(?:來|負責|會|可以)?(?:處理|做|完成|接手|負責|幫忙|來)(?:吧|好了|就好|啦)?$/;
+      const timing=/^(?:好|可以|那|就|預計|改成|改到|延到|提前到|希望|最晚|截止)?(?:那就|就|在)?(?:這|下|本)?(?:星期[一二三四五六日天]|週[一二三四五六日末]|禮拜[一二三四五六日天]|今天|明天|後天|\d{1,2}[\/月]\d{1,2}日?)(?:上午|下午|晚上|早上|中午)?(?:\d{1,2}(?:[:：]\d{2}|點(?:半)?))?(?:之前|以前|前|完成|交|吧|好了|可以|就好)?$/;
+      const agreement=/^(?:我也可以|我也同意|同意|沒問題|可以|就這樣|好那就這樣)$/;
+      const rejection=/^(?:我)?(?:不行|不同意|沒辦法|不可以|不方便|沒空)$/;
+      const related=anchor && index-anchor.last<=3 && index>anchor.last;
+      if(related && anchor && (claim.test(compact)||timing.test(compact)||agreement.test(compact)||rejection.test(compact))) {
+        const detail=claim.test(compact)?"認領回覆："+speaker+"（"+original+"）":timing.test(compact)?"時間提議："+original+"（"+speaker+"）":rejection.test(compact)?"異議："+speaker+"（"+original+"）":"同意／可行回覆："+speaker+"（"+original+"）";
+        if(!anchor.followups.includes(detail)) anchor.followups.push(detail);
+        // Do not extend the context window indefinitely through short replies.
+        continue;
+      }
+      if(claim.test(compact)||timing.test(compact)||rejection.test(compact)||agreement.test(compact)) {
+        if(!agreement.test(compact)) {
+          buckets[3].push({text:original+"（指涉待確認）",norm:normalize(original),names:new Set([speaker]),count:1,followups:[],last:index});
+          anchor=undefined;
+        }
+        continue;
+      }
       if(/^(?:哈+|呵+|嗯+|喔+|哦+|好+|好的|收到|ok|okay|謝謝|感謝|讚|了解|同意|沒問題|可以|對|是的|笑死|晚安|早安)[\s~～！!。👍😂🤣]*$/i.test(clause) || !/[\p{L}\p{N}]/u.test(clause)) {ignored++;continue;}
       clause=clause.replace(/^(?:好[的啦]?|嗯+|喔+|那|對了|我覺得)[，,、\s]+/,"").replace(/^(?:那我|我就|我)(?:來|負責|會|可以)/,"").replace(/(?:好了|吧|啦|喔|哦)$/,"").trim();
       if(!clause) continue;
@@ -214,8 +235,10 @@ function summarizeDiscussion(messages: ChatMessage[], nameOf: (id:string)=>strin
       const idx=groups.findIndex(g=>g.pattern.test(original));
       const bucket=buckets[Math.max(0,idx)];
       const existing=bucket.find(e=>similar(e.norm,norm));
-      if(existing) {existing.names.add(nameOf(m.authorId));existing.count++;continue;}
-      bucket.push({text:clause,norm,names:new Set([nameOf(m.authorId)]),count:1});
+      if(existing) {existing.names.add(nameOf(m.authorId));existing.count++; existing.last=index; anchor=existing; continue;}
+      const entry={text:clause,norm,names:new Set([nameOf(m.authorId)]),count:1,followups:[] as string[],last:index};
+      bucket.push(entry);
+      anchor=entry;
     }
   }
   const total=buckets.reduce((n,b)=>n+b.length,0);
@@ -224,10 +247,13 @@ function summarizeDiscussion(messages: ChatMessage[], nameOf: (id:string)=>strin
   for(let i=0;i<groups.length;i++) {
     if(!buckets[i].length) continue;
     lines.push("",groups[i].title);
-    for(const e of buckets[i].slice(0,5)) lines.push("・"+e.text+"（"+Array.from(e.names).join("、")+"）");
+    for(const e of buckets[i].slice(0,5)) {
+      lines.push("・"+e.text+"（"+Array.from(e.names).join("、")+"）");
+      for(const detail of e.followups) lines.push("　↳ "+detail+"［可能相關］");
+    }
     if(buckets[i].length>5) lines.push("另有 "+(buckets[i].length-5)+" 項相關內容，請查看原始討論。");
   }
-  lines.push("","已略過簡短回覆與閒聊，合併近似內容。分類僅供參考，並非已確認決議。");
+  lines.push("","已略過簡短回覆與閒聊，合併近似內容。簡短回覆依前三則訊息推測關聯，請確認指涉、分工與時間；並非已確認決議。");
   return lines.join("\n");
 }
 
