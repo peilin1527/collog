@@ -1751,14 +1751,6 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                           </div>
                         </div>
 
-                        <div className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs">
-                        <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>
-                        {meeting.options.map(option => <a key={option.id} href={meetingCalendar(meeting,option)} target="_blank" rel="noopener noreferrer" className="block font-bold text-teal hover:underline">{option.label}・加入日曆{!option.start && "（請手動確認日期）"}</a>)}
-                        <div className="flex flex-wrap gap-3">
-                          <a href={meeting.meetUrl || "https://meet.google.com/"} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">{meeting.meetUrl ? "前往 Google Meet" : "開啟 Google Meet"}</a>
-                          <button type="button" className="font-bold text-teal hover:underline" onClick={() => { const raw = window.prompt("貼上 Google Meet 連結（留空可移除）",meeting.meetUrl || ""); if(raw === null) return; const url = googleLink(raw,true); if(raw.trim() && !url) { window.alert("請輸入有效的 https://meet.google.com/ 連結"); return; } setMeetings(old => old.map(m => m.id === meeting.id ? {...m,meetUrl:url || undefined} : m)); }}>設定會議連結</button>
-                        </div>
-                      </div>
                       <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
                           <span className="text-xs font-bold text-coral-dark">
                             {projectTasks.filter((task) => !task.done).length} 項待完成
@@ -2344,6 +2336,14 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                             </button>
                           );
                         })}
+                      </div>
+                        <div className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs">
+                        <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>
+                        {meeting.options.map(option => <a key={option.id} href={meetingCalendar(meeting,option)} target="_blank" rel="noopener noreferrer" className="block font-bold text-teal hover:underline">{option.label}・加入日曆{!option.start && "（請手動確認日期）"}</a>)}
+                        <div className="flex flex-wrap gap-3">
+                          <a href={meeting.meetUrl || "https://meet.google.com/"} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">{meeting.meetUrl ? "前往 Google Meet" : "開啟 Google Meet"}</a>
+                          <button type="button" className="font-bold text-teal hover:underline" onClick={() => { const raw = window.prompt("貼上 Google Meet 連結（留空可移除）",meeting.meetUrl || ""); if(raw === null) return; const url = googleLink(raw,true); if(raw.trim() && !url) { window.alert("請輸入有效的 https://meet.google.com/ 連結"); return; } setMeetings(old => old.map(m => m.id === meeting.id ? {...m,meetUrl:url || undefined} : m)); }}>設定會議連結</button>
+                        </div>
                       </div>
                       <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
                         <div className="flex -space-x-2">
