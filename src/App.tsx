@@ -1020,6 +1020,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
   const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>(["yl"]);
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [showMeetingModal, setShowMeetingModal] = useState(false);
+  const [meetingMode,setMeetingMode]=useState<"grid"|"fixed">("grid");
+  const [candidateCount,setCandidateCount]=useState(3);
   const [meetingProjectId, setMeetingProjectId] = useState(1);
   const [meetingFilterIds, setMeetingFilterIds] = useState<number[]>([]);
   const [meetingFilterOpen, setMeetingFilterOpen] = useState(false);
@@ -1330,12 +1332,15 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title") || "").trim();
+    const slots=[...new Set(Array.from({length:candidateCount},(_,i)=>String(form.get("slot"+i)||"")).filter(Boolean))].sort();
     const first=String(form.get("firstDate")||""),last=String(form.get("lastDate")||"");
     const start=Number(form.get("startHour")),end=Number(form.get("endHour"));
     const dates:string[]=[];
     const day=new Date(first+"T00:00:00Z");
     while(!Number.isNaN(day.getTime())&&day.toISOString().slice(0,10)<=last&&dates.length<8){dates.push(day.toISOString().slice(0,10));day.setUTCDate(day.getUTCDate()+1);}
-    if(!title||!meetingParticipantIds.length||!dates.length||dates.length>7||start>=end){window.alert("請選擇 1–7 天的日期範圍，且結束時間須晚於開始時間。");return;}
+    if(!title||!meetingParticipantIds.length){window.alert("請填寫會議名稱並選擇參加成員。");return;}
+    if(meetingMode==="fixed"&&slots.length<2){window.alert("請提供至少兩個不同的候選時間。");return;}
+    if(meetingMode==="grid"&&(!dates.length||dates.length>7||start>=end)){window.alert("請選擇 1–7 天的日期範圍，且結束時間須晚於開始時間。");return;}
     const id = Date.now();
     setMeetings((current) => [
       {
@@ -1345,8 +1350,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
         topic: String(form.get("topic") || "").trim() || "尚未填寫討論內容",
         voteBy: "等待組員票選",
         participants: meetingParticipantIds,
-        options: [],
-        availability:{dates,start,end,ballots:{}},
+        options: meetingMode==="fixed"?slots.map((slot,i)=>({id:id+i+1,start:slot,label:new Intl.DateTimeFormat("zh-TW",{month:"numeric",day:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(slot)),votes:0})):[],
+        availability:meetingMode==="grid"?{dates,start,end,ballots:{}}:undefined,
       },
       ...current,
     ]);
@@ -1356,6 +1361,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
   }
 
   function openMeetingModal() {
+    setMeetingMode("grid");setCandidateCount(3);
     setMeetingProjectId(selectedProject.id);
     setMeetingParticipantIds(workspaceMembers.map((member) => member.id));
     setShowMeetingModal(true);
@@ -2337,6 +2343,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                             <span className="inline-block rounded-full bg-mint px-3 py-1 text-xs font-extrabold text-teal">
                               開放票選中
                             </span>
+                            <span className="rounded-full bg-canvas px-3 py-1 text-xs font-bold text-slate">{meeting.availability?"自由框選時間":"指定時段票選"}</span>
                             <span className="inline-block rounded-full bg-canvas px-3 py-1 text-xs font-extrabold text-slate">
                               {meeting.project}
                             </span>
@@ -3353,12 +3360,25 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               className="mb-6 min-h-28 w-full resize-y rounded-xl border border-ink/15 bg-canvas px-4 py-3 text-sm leading-6 outline-none transition placeholder:text-slate/60 focus:border-teal focus:ring-2 focus:ring-mint"
             />
 
+            <p className="mb-2 text-sm font-bold">時間票選方式</p>
+            <div className="mb-4 grid grid-cols-2 gap-2">
+              {(["grid","fixed"] as const).map(mode=><button key={mode} type="button" aria-pressed={meetingMode===mode} onClick={()=>setMeetingMode(mode)} className={"rounded-xl border p-3 text-left text-sm "+(meetingMode===mode?"border-teal bg-mint/35":"border-ink/10")}><strong>{mode==="grid"?"自由框選時間":"指定時段票選"}</strong><span className="mt-1 block text-xs text-slate">{mode==="grid"?"找出大家共同空檔":"從已提出的時間中複選"}</span></button>)}
+            </div>
+            <div hidden={meetingMode!=="grid"}>
             <p className="mb-2 text-sm font-bold">候選日期與每日時間（最多 7 天）</p>
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <label>開始日期<input required type="date" name="firstDate" className="block w-full rounded-lg border p-2"/></label>
-              <label>結束日期<input required type="date" name="lastDate" className="block w-full rounded-lg border p-2"/></label>
+              <label>開始日期<input required={meetingMode==="grid"} type="date" disabled={meetingMode!=="grid"} name="firstDate" className="block w-full rounded-lg border p-2"/></label>
+              <label>結束日期<input required={meetingMode==="grid"} type="date" disabled={meetingMode!=="grid"} name="lastDate" className="block w-full rounded-lg border p-2"/></label>
               <label>每日開始<select name="startHour" defaultValue="10" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i}>{i}:00</option>)}</select></label>
               <label>每日結束<select name="endHour" defaultValue="25" className="block w-full rounded-lg border p-2">{Array.from({length:25},(_,i)=><option key={i} value={i+1}>{i+1}:00{i+1>24?"（隔日）":""}</option>)}</select></label>
+            </div>
+
+            </div>
+            <div hidden={meetingMode!=="fixed"} className="space-y-2">
+              <p className="text-sm font-bold">候選時間（至少兩個不同時段）</p>
+              {Array.from({length:candidateCount},(_,i)=><label key={i} className="flex items-center gap-2 rounded-xl border border-ink/10 p-3 text-sm"><span>{i+1}.</span><input type="datetime-local" name={"slot"+i} disabled={meetingMode!=="fixed"} required={meetingMode==="fixed"&&i<2} className="min-w-0 flex-1 bg-transparent"/>{i>=2&&<span className="text-xs text-slate">選填</span>}</label>)}
+              {candidateCount<8&&<button type="button" onClick={()=>setCandidateCount(n=>n+1)} className="text-sm font-bold text-teal">＋ 新增候選時間</button>}
+              <p className="text-xs text-slate">可複選；日曆連結預設會議長度一小時。</p>
             </div>
 
             <div className="mt-6">
