@@ -1887,15 +1887,15 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
           <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
             {chatProjectViewId === null ? (
               <>
-                <section className="mb-8">
+                <section className="mb-5">
                   <p className="mb-2 text-sm font-bold text-teal">跨專案討論空間</p>
-                  <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">小組聊天室</h1>
-                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate">
+                  <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">小組聊天室</h1>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate">
                     選擇一個專案，進入該專案的全體頻道、子小組與自訂聊天室。
                   </p>
                 </section>
 
-                <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                <section className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                   {projects.map((project) => {
                     const projectMessageCount = messages.filter((message) => message.project === project.name).length;
                     const projectChannelCount =
@@ -1913,27 +1913,22 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                           setChatProjectViewId(project.id);
                           setChatAudienceId("all");
                         }}
-                        className="group rounded-3xl border border-ink/8 bg-white p-6 text-left shadow-sm transition hover:-translate-y-1 hover:border-teal/30 hover:shadow-xl"
+                        className="group min-w-0 rounded-2xl border border-ink/8 bg-white p-3.5 text-left shadow-sm transition hover:border-teal/30 hover:shadow-md"
                       >
-                        <div className="mb-6 flex items-start justify-between">
-                          <span className={`grid size-11 place-items-center rounded-2xl ${project.dot} text-ink`}>
+                        <div className="flex items-center gap-3">
+                          <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${project.dot} text-ink`}>
                             <Icon name="chat" className="size-5" />
                           </span>
-                          <span className="grid size-9 place-items-center rounded-full bg-canvas text-slate transition group-hover:bg-ink group-hover:text-white">
-                            <Icon name="arrow" className="size-4" />
-                          </span>
+                          <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-base font-extrabold">{project.name}</h2>
+                            <p className="truncate text-xs text-slate">{project.title}</p>
+                          </div>
+                          <Icon name="arrow" className="size-4 shrink-0 text-slate group-hover:text-teal" />
                         </div>
-                        <p className="text-xs font-bold tracking-widest text-slate">PROJECT CHAT</p>
-                        <h2 className="mt-1 text-xl font-extrabold">{project.name}</h2>
-                        <p className="mt-2 line-clamp-1 text-sm text-slate">{project.title}</p>
-
-                        <div className="mt-6 rounded-2xl bg-canvas/75 p-4">
-                          <p className="line-clamp-2 min-h-10 text-xs leading-5 text-slate">
-                            {latestMessage?.text ?? "這個專案還沒有訊息，開始第一段對話吧。"}
-                          </p>
-                        </div>
-
-                        <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4 text-xs">
+                        <p className="mt-3 truncate text-xs leading-5 text-slate">
+                          {latestMessage?.text ?? "尚無訊息，開始第一段對話吧。"}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-ink/8 pt-2 text-xs">
                           <span className="font-bold text-teal">{projectChannelCount} 個聊天室</span>
                           <span className="text-slate">{projectMessageCount} 則訊息</span>
                         </div>
