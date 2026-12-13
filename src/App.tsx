@@ -155,7 +155,7 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   const data=meeting.availability!;
   const people=members.filter(m=>meeting.participants.includes(m.id));
   const [person,setPerson]=useState(people[0]?.id||"");
-  const [tab,setTab]=useState<"mine"|"shared">("mine");
+  const [tab,setTab]=useState<"mine"|"shared">("shared");
   const [draft,setDraft]=useState<string[]|null>(null);
   const drag=useRef<{day:number;row:number;add:boolean;base:string[]}|null>(null);
   const selected=draft??data.ballots[person]??[];
@@ -180,12 +180,12 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   return <div className="space-y-4">
     <p className="text-xs text-slate">本機展示：切換模擬成員填寫各自的時間，並儲存。尚未支援跨帳號同步。</p>
     <div className="rounded-xl bg-mint/35 p-3 text-sm"><strong>最多共同時間：{peak?peak+" / "+people.length+" 人":"尚無可用時間"}</strong><p className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} 人</p>{best.slice(0,3).map(b=><div key={b.date+b.start} className="mt-2">{b.date} {clock(b.start)}–{clock(b.end)}<p className="text-xs">{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic, [b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆（候選）</a></div>)}{best.length>3&&<details className="mt-2"><summary className="cursor-pointer font-bold">其他 {best.length-3} 個並列時段</summary>{best.slice(3).map(b=><p key={b.date+b.start} className="mt-1">{b.date} {clock(b.start)}–{clock(b.end)}・{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p>)}</details>}</div>
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1 xl:hidden">
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
       <button type="button" onClick={()=>setTab("mine")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="mine"?"bg-white text-teal shadow-sm":"text-slate")}>我的時間</button>
       <button type="button" onClick={()=>setTab("shared")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="shared"?"bg-white text-teal shadow-sm":"text-slate")}>共同時間</button>
     </div>
-    <div className="grid gap-4 xl:grid-cols-2">
-    <section className={"min-w-0 space-y-2 "+(tab==="mine"?"block":"hidden")+" xl:block"}>
+    <div className="grid gap-4">
+    <section className={"min-w-0 space-y-2 "+(tab==="mine"?"block":"hidden")}>
     <h3 className="font-extrabold">我的時間</h3>
     <label className="block text-sm font-bold">填寫成員 <select className="ml-2 rounded-lg border p-2" value={person} onChange={e=>{setPerson(e.target.value);setDraft(null);}}>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     <p className="text-xs text-slate">拖曳框選可用時間；從已選格開始拖曳可取消。手機也可逐格點選。24:00 為隔日 00:00，25:00 為隔日 01:00。</p>
@@ -197,7 +197,7 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
     </div>
     <button type="button" disabled={!person} onClick={()=>{onSave(person,selected);setDraft(null);}} className="rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white">儲存可用時間</button>
     </section>
-    <section className={"min-w-0 space-y-2 "+(tab==="shared"?"block":"hidden")+" xl:block"}>
+    <section className={"min-w-0 space-y-2 "+(tab==="shared"?"block":"hidden")}>
     <h3 className="font-extrabold">共同時間熱圖</h3>
     <div className="overflow-x-auto"><div className="grid gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))"}}>
       <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
@@ -2238,7 +2238,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
           </div>
         ) : activeNav === "會議" ? (
           <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
-            <section className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            {!visibleMeetings.some(m=>m.id===focusedMeetingId) ? <section className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-2 text-sm font-bold text-teal">
                   {meetingFilterIds.length === 0
@@ -2247,7 +2247,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                 </p>
                 <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">會議安排</h1>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate">
-                  先提出幾個大家可能有空的時間，讓組員票選後再決定正式會議時間。
+                  查看會議與票選結果。
                 </p>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row">
@@ -2321,12 +2321,28 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                   建立新會議
                 </button>
               </div>
-            </section>
+            </section> : <button type="button" onClick={()=>setFocusedMeetingId(null)} className="mb-4 text-sm font-bold text-teal">‹ 返回會議列表</button>}
 
             {visibleMeetings.length ? (
-              <div className="grid gap-6 grid-cols-1">
-                {visibleMeetings.map((meeting) => {
-                  const highestVotes = Math.max(...meeting.options.map((option) => option.votes));
+              <div className={"grid gap-4 "+(visibleMeetings.some(m=>m.id===focusedMeetingId)?"grid-cols-1":"sm:grid-cols-2")}>
+                {(visibleMeetings.some(m=>m.id===focusedMeetingId)?visibleMeetings.filter(m=>m.id===focusedMeetingId):visibleMeetings).map((meeting) => {
+                  const highestVotes = Math.max(0,...meeting.options.map(option=>option.votes));
+                  if(focusedMeetingId!==meeting.id){
+                    const av=meeting.availability;
+                    const ballots=av?Object.entries(av.ballots).filter(([id])=>meeting.participants.includes(id)):[];
+                    const counts:Record<string,number>={};
+                    ballots.forEach(([,slots])=>new Set(slots).forEach(slot=>{counts[slot]=(counts[slot]||0)+1;}));
+                    const peak=Math.max(0,...Object.values(counts));
+                    const best=Object.keys(counts).sort().find(k=>counts[k]===peak);
+                    const fixed=meeting.options.find(o=>o.votes===highestVotes&&highestVotes>0);
+                    return <button type="button" key={meeting.id} onClick={()=>{setFocusedMeetingId(meeting.id);window.scrollTo(0,0);}} className="min-w-0 rounded-2xl border border-ink/8 bg-white p-4 text-left shadow-sm hover:border-teal/40">
+                      <p className="text-xs text-slate">{meeting.project} · {av?"自由框選":"指定時段票選"}</p>
+                      <h2 className="mt-1 text-lg font-extrabold">{meeting.title}</h2>
+                      <p className="mt-1 truncate text-sm text-slate">{meeting.topic}</p>
+                      <div className="mt-3 rounded-xl bg-canvas p-3 text-sm"><p className="text-xs text-slate">目前最佳時段{av?"（起始時間）":""}</p><strong>{av?(best?best.slice(5).replace("T"," "):"尚未填寫"):(fixed?.label||"尚未票選")}</strong>{(av?peak:highestVotes)>0&&<span className="ml-2 text-xs text-teal">{av?peak+" 人有空":highestVotes+" 票"}</span>}</div>
+                      <div className="mt-3 flex justify-between gap-2 text-xs"><span className="text-slate">{av?ballots.length+" / "+meeting.participants.length+" 人已填寫":meeting.options.length+" 個候選時段"}</span><strong className="text-teal">查看會議 ›</strong></div>
+                    </button>;
+                  }
                   return (
                     <article
                       id={`meeting-${meeting.id}`}
@@ -2398,14 +2414,14 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                         })}
                       </div>
                       </>}
-                        <div className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs">
+                        <details className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs"><summary className="cursor-pointer font-bold">更多會議工具 · Google 日曆 / Meet</summary>
                         {!meeting.availability && <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>}
                         {meeting.options.map(option => <a key={option.id} href={meetingCalendar(meeting,option)} target="_blank" rel="noopener noreferrer" className="block font-bold text-teal hover:underline">{option.label}・加入日曆{!option.start && "（請手動確認日期）"}</a>)}
                         <div className="flex flex-wrap gap-3">
                           <a href={meeting.meetUrl || "https://meet.google.com/"} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">{meeting.meetUrl ? "前往 Google Meet" : "開啟 Google Meet"}</a>
                           <button type="button" className="font-bold text-teal hover:underline" onClick={() => { const raw = window.prompt("貼上 Google Meet 連結（留空可移除）",meeting.meetUrl || ""); if(raw === null) return; const url = googleLink(raw,true); if(raw.trim() && !url) { window.alert("請輸入有效的 https://meet.google.com/ 連結"); return; } setMeetings(old => old.map(m => m.id === meeting.id ? {...m,meetUrl:url || undefined} : m)); }}>設定會議連結</button>
                         </div>
-                      </div>
+                      </details>
                       <div className="mt-5 flex items-center justify-between border-t border-ink/8 pt-4">
                         <div className="flex -space-x-2">
                           {workspaceMembers
