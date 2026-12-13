@@ -166,7 +166,7 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   const peak=Math.max(0,...data.dates.flatMap((_,d)=>rows.map((_,i)=>voters(key(d,i)).length)));
   const best:{date:string;start:number;end:number;ids:string[]}[]=[];
   data.dates.forEach((date,d)=>rows.forEach((minute,i)=>{
-    const ids=voters(key(d,i)); if(!peak||ids.length!==peak)return;
+    const ids=voters(key(d,i)); if(!ids.length)return;
     const last=best[best.length-1];
     if(last&&last.date===date&&last.end===minute&&last.ids.join()===ids.join())last.end+=30;
     else best.push({date,start:minute,end:minute+30,ids});
@@ -179,10 +179,9 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   }
   return <div className="space-y-4">
     <p className="text-xs text-slate">本機展示：切換模擬成員填寫各自的時間，並儲存。尚未支援跨帳號同步。</p>
-    <div className="rounded-xl bg-mint/35 p-3 text-sm"><strong>最多共同時間：{peak?peak+" / "+people.length+" 人":"尚無可用時間"}</strong><p className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} 人</p>{best.slice(0,3).map(b=><div key={b.date+b.start} className="mt-2">{b.date} {clock(b.start)}–{clock(b.end)}<p className="text-xs">{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic, [b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆（候選）</a></div>)}{best.length>3&&<details className="mt-2"><summary className="cursor-pointer font-bold">其他 {best.length-3} 個並列時段</summary>{best.slice(3).map(b=><p key={b.date+b.start} className="mt-1">{b.date} {clock(b.start)}–{clock(b.end)}・{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p>)}</details>}</div>
     <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
       <button type="button" onClick={()=>setTab("mine")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="mine"?"bg-white text-teal shadow-sm":"text-slate")}>我的時間</button>
-      <button type="button" onClick={()=>setTab("shared")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="shared"?"bg-white text-teal shadow-sm":"text-slate")}>共同時間</button>
+      <button type="button" onClick={()=>setTab("shared")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="shared"?"bg-white text-teal shadow-sm":"text-slate")}>推薦時段</button>
     </div>
     <div className="grid gap-4">
     <section className={"min-w-0 space-y-2 "+(tab==="mine"?"block":"hidden")}>
@@ -195,15 +194,16 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
         {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{minute%60===0?clock(minute):""}</span>{data.dates.map((date,d)=>{const k=key(d,i);return <button key={date} type="button" data-slot="1" data-day={d} data-row={i} aria-label={k} aria-pressed={selected.includes(k)} className={"h-6 xl:h-4 border border-teal/10 "+(selected.includes(k)?"bg-teal":"bg-canvas")} onPointerDown={e=>{if(!person)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={day:d,row:i,add:!selected.includes(k),base:selected};paint(d,i);}} onClick={e=>{if(e.detail===0&&person)setDraft(selected.includes(k)?selected.filter(v=>v!==k):[...selected,k]);}}/>;})}</div>)}
       </div>
     </div>
-    <button type="button" disabled={!person} onClick={()=>{onSave(person,selected);setDraft(null);}} className="rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white">儲存可用時間</button>
+    <button type="button" disabled={!person} onClick={()=>{onSave(person,selected);setDraft(null);setTab("shared");}} className="rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white">儲存可用時間</button>
     </section>
     <section className={"min-w-0 space-y-2 "+(tab==="shared"?"block":"hidden")}>
-    <h3 className="font-extrabold">共同時間熱圖</h3>
-    <div className="overflow-x-auto"><div className="grid gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))"}}>
-      <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
-      {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{minute%60===0?clock(minute):""}</span>{data.dates.map((date,d)=>{const n=voters(key(d,i)).length;return <div key={date} className="h-6 xl:h-4 text-center text-[10px] leading-6 xl:leading-4" style={{backgroundColor:"rgba(16,120,85,"+(n?0.15+0.75*n/Math.max(1,people.length):0.04)+")",color:n/Math.max(1,people.length)>.65?"white":"#183b30"}}>{n}</div>;})}</div>)}
-    </div></div>
-
+    <div className="flex items-center justify-between gap-2"><h3 className="font-extrabold">推薦會議時段</h3><span className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} / {people.length} 人</span></div>
+    {!peak&&<p className="rounded-xl bg-canvas p-4 text-sm text-slate">尚無可用時間，請先填寫我的時間。</p>}
+    {[...new Set(best.map(b=>b.ids.length))].sort((a,b)=>b-a).slice(0,2).map((count,rank)=>{
+      const choices=best.filter(b=>b.ids.length===count).sort((a,b)=>(b.end-b.start)-(a.end-a.start)||a.date.localeCompare(b.date)||a.start-b.start);
+      const render=(b:typeof best[number])=><div key={b.date+b.start} className="rounded-xl border border-ink/10 bg-white p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{b.date.slice(5).replace("-","/")}　{clock(b.start)}–{clock(b.end)}</strong><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic,[b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆</a></div><p className="mt-1 text-xs text-slate">可參加：{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p></div>;
+      return <div key={count} className={"space-y-2 rounded-xl p-3 "+(rank===0?"bg-mint/35":"bg-canvas")}><div className="flex items-center justify-between"><strong>{rank===0?"最多人有空":"次多人有空"}</strong><span className="text-sm font-bold text-teal">{count} / {people.length} 人</span></div>{choices.slice(0,3).map(render)}{choices.length>3&&<details className="space-y-2"><summary className="cursor-pointer text-xs font-bold text-teal">其他 {choices.length-3} 個時段</summary>{choices.slice(3).map(render)}</details>}</div>;
+    })}
     </section>
     </div>
   </div>;
