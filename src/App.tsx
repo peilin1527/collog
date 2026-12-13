@@ -2868,6 +2868,28 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               </button>
             </div>
 
+            <div className="mb-6 grid grid-cols-2 rounded-xl bg-canvas p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSubgroupModal(false);
+                  setShowInviteModal(true);
+                }}
+                className="flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-slate transition hover:bg-white hover:text-ink"
+              >
+                <Icon name="link" className="size-4" />
+                邀請成員
+              </button>
+              <button
+                type="button"
+                aria-current="page"
+                className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-sm font-extrabold text-ink shadow-sm"
+              >
+                <Icon name="users" className="size-4 text-teal" />
+                管理子小組
+              </button>
+            </div>
+
             {projectSubgroups.length > 0 && (
               <div className="mb-7 space-y-3">
                 {projectSubgroups.map((group) => (
