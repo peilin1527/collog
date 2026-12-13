@@ -143,6 +143,14 @@ type Meeting = {
   availability?: { dates: string[]; start: number; end: number; ballots: Record<string,string[]> };
 };
 
+function sampleAvailability(ids:string[]): NonNullable<Meeting["availability"]> {
+  const dates=["2026-12-18","2026-12-19","2026-12-20","2026-12-21"];
+  const ranges=[[ [18,22],[13,17],[19,22],[20,25] ],[[19,23],[15,19],[18,21],[21,24]],[[17,21],[12,16],[19,21],[22,25]],[[19,22],[16,20],[19,20.5],[18,23]]];
+  const ballots:Record<string,string[]>={};
+  ids.slice(0,4).forEach((id,p)=>{ballots[id]=dates.flatMap((date,d)=>{const [a,b]=ranges[p][d];return Array.from({length:(b-a)*2},(_,i)=>{const n=a*60+i*30;return date+"T"+String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");});});});
+  return {dates,start:10,end:25,ballots};
+}
+
 function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:string;name:string}[];onSave:(id:string,slots:string[])=>void}) {
   const data=meeting.availability!;
   const people=members.filter(m=>meeting.participants.includes(m.id));
@@ -171,7 +179,7 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   return <div className="space-y-4">
     <p className="text-xs text-slate">本機展示：切換模擬成員填寫各自的時間，並儲存。尚未支援跨帳號同步。</p>
     <label className="block text-sm font-bold">填寫成員 <select className="ml-2 rounded-lg border p-2" value={person} onChange={e=>{setPerson(e.target.value);setDraft(null);}}>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    <p className="text-xs text-slate">拖曳框選可用時間；從已選格開始拖曳可取消。手機也可逐格點選。</p>
+    <p className="text-xs text-slate">拖曳框選可用時間；從已選格開始拖曳可取消。手機也可逐格點選。24:00 為隔日 00:00，25:00 為隔日 01:00。</p>
     <div className="overflow-x-auto">
       <div className="grid select-none gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))",touchAction:"none"}} onPointerMove={e=>{if(!drag.current)return;const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(cell)paint(Number(cell.getAttribute("data-day")),Number(cell.getAttribute("data-row")));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}>
         <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
@@ -886,7 +894,7 @@ function useStoredState<T>(scope: string, key: string, initial: T) {
         }) as T;
         if (key === "meetings") return saved.map(m => {
           const sample = (initial as Meeting[]).find(x => x.id === m.id && x.title === m.title && x.project === m.project);
-          return sample && Array.isArray(m.options) ? {...m, options:m.options.map((o: Meeting["options"][number]) => {
+          return sample && Array.isArray(m.options) ? {...m, ...(sample.availability && !m.availability ? {availability:sample.availability, voteBy:sample.voteBy} : {}), options:m.options.map((o: Meeting["options"][number]) => {
             const match = sample.options.find(x => x.id === o.id);
             return match && !o.start ? {...o, start:match.start, label:match.label} : o;
           })} : m;
@@ -1062,8 +1070,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
       project: "資管專題",
       title: "專題進度會議",
       topic: "確認訪談招募進度、問卷初稿，以及下週工作分配。",
-      voteBy: "今天 22:00 前完成票選",
+      voteBy: "範例會議・模擬票選資料",
       participants: workspaceMembers.map((member) => member.id),
+      availability: sampleAvailability(workspaceMembers.map(member=>member.id)),
       options: [
         { id: 11, label: "12/18（五）19:30", start: "2026-12-18T19:30", votes: 3 },
         { id: 12, label: "12/19（六）20:00", start: "2026-12-19T20:00", votes: 2 },
@@ -3335,8 +3344,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             <div className="grid grid-cols-2 gap-3 text-sm">
               <label>開始日期<input required type="date" name="firstDate" className="block w-full rounded-lg border p-2"/></label>
               <label>結束日期<input required type="date" name="lastDate" className="block w-full rounded-lg border p-2"/></label>
-              <label>每日開始<select name="startHour" defaultValue="9" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i}>{i}:00</option>)}</select></label>
-              <label>每日結束<select name="endHour" defaultValue="22" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i+1}>{i+1}:00</option>)}</select></label>
+              <label>每日開始<select name="startHour" defaultValue="10" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i}>{i}:00</option>)}</select></label>
+              <label>每日結束<select name="endHour" defaultValue="25" className="block w-full rounded-lg border p-2">{Array.from({length:25},(_,i)=><option key={i} value={i+1}>{i+1}:00{i+1>24?"（隔日）":""}</option>)}</select></label>
             </div>
 
             <div className="mt-6">
