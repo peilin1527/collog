@@ -155,6 +155,7 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   const data=meeting.availability!;
   const people=members.filter(m=>meeting.participants.includes(m.id));
   const [person,setPerson]=useState(people[0]?.id||"");
+  const [tab,setTab]=useState<"mine"|"shared">("mine");
   const [draft,setDraft]=useState<string[]|null>(null);
   const drag=useRef<{day:number;row:number;add:boolean;base:string[]}|null>(null);
   const selected=draft??data.ballots[person]??[];
@@ -178,21 +179,33 @@ function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:
   }
   return <div className="space-y-4">
     <p className="text-xs text-slate">本機展示：切換模擬成員填寫各自的時間，並儲存。尚未支援跨帳號同步。</p>
+    <div className="rounded-xl bg-mint/35 p-3 text-sm"><strong>最多共同時間：{peak?peak+" / "+people.length+" 人":"尚無可用時間"}</strong><p className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} 人</p>{best.slice(0,3).map(b=><div key={b.date+b.start} className="mt-2">{b.date} {clock(b.start)}–{clock(b.end)}<p className="text-xs">{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic, [b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆（候選）</a></div>)}{best.length>3&&<details className="mt-2"><summary className="cursor-pointer font-bold">其他 {best.length-3} 個並列時段</summary>{best.slice(3).map(b=><p key={b.date+b.start} className="mt-1">{b.date} {clock(b.start)}–{clock(b.end)}・{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p>)}</details>}</div>
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1 xl:hidden">
+      <button type="button" onClick={()=>setTab("mine")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="mine"?"bg-white text-teal shadow-sm":"text-slate")}>我的時間</button>
+      <button type="button" onClick={()=>setTab("shared")} className={"rounded-lg p-2 text-sm font-bold "+(tab==="shared"?"bg-white text-teal shadow-sm":"text-slate")}>共同時間</button>
+    </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+    <section className={"min-w-0 space-y-2 "+(tab==="mine"?"block":"hidden")+" xl:block"}>
+    <h3 className="font-extrabold">我的時間</h3>
     <label className="block text-sm font-bold">填寫成員 <select className="ml-2 rounded-lg border p-2" value={person} onChange={e=>{setPerson(e.target.value);setDraft(null);}}>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     <p className="text-xs text-slate">拖曳框選可用時間；從已選格開始拖曳可取消。手機也可逐格點選。24:00 為隔日 00:00，25:00 為隔日 01:00。</p>
     <div className="overflow-x-auto">
-      <div className="grid select-none gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))",touchAction:"none"}} onPointerMove={e=>{if(!drag.current)return;const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(cell)paint(Number(cell.getAttribute("data-day")),Number(cell.getAttribute("data-row")));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}>
+      <div className="grid select-none gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(40px,1fr))",touchAction:"none"}} onPointerMove={e=>{if(!drag.current)return;const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(cell)paint(Number(cell.getAttribute("data-day")),Number(cell.getAttribute("data-row")));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}>
         <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
-        {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{clock(minute)}</span>{data.dates.map((date,d)=>{const k=key(d,i);return <button key={date} type="button" data-slot="1" data-day={d} data-row={i} aria-label={k} aria-pressed={selected.includes(k)} className={"h-7 border border-teal/10 "+(selected.includes(k)?"bg-teal":"bg-canvas")} onPointerDown={e=>{if(!person)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={day:d,row:i,add:!selected.includes(k),base:selected};paint(d,i);}} onClick={e=>{if(e.detail===0&&person)setDraft(selected.includes(k)?selected.filter(v=>v!==k):[...selected,k]);}}/>;})}</div>)}
+        {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{minute%60===0?clock(minute):""}</span>{data.dates.map((date,d)=>{const k=key(d,i);return <button key={date} type="button" data-slot="1" data-day={d} data-row={i} aria-label={k} aria-pressed={selected.includes(k)} className={"h-6 xl:h-4 border border-teal/10 "+(selected.includes(k)?"bg-teal":"bg-canvas")} onPointerDown={e=>{if(!person)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={day:d,row:i,add:!selected.includes(k),base:selected};paint(d,i);}} onClick={e=>{if(e.detail===0&&person)setDraft(selected.includes(k)?selected.filter(v=>v!==k):[...selected,k]);}}/>;})}</div>)}
       </div>
     </div>
     <button type="button" disabled={!person} onClick={()=>{onSave(person,selected);setDraft(null);}} className="rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white">儲存可用時間</button>
+    </section>
+    <section className={"min-w-0 space-y-2 "+(tab==="shared"?"block":"hidden")+" xl:block"}>
     <h3 className="font-extrabold">共同時間熱圖</h3>
     <div className="overflow-x-auto"><div className="grid gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))"}}>
       <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
-      {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{clock(minute)}</span>{data.dates.map((date,d)=>{const n=voters(key(d,i)).length;return <div key={date} className="h-6 text-center text-xs leading-6" style={{backgroundColor:"rgba(16,120,85,"+(n?0.15+0.75*n/Math.max(1,people.length):0.04)+")",color:n/Math.max(1,people.length)>.65?"white":"#183b30"}}>{n}</div>;})}</div>)}
+      {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{minute%60===0?clock(minute):""}</span>{data.dates.map((date,d)=>{const n=voters(key(d,i)).length;return <div key={date} className="h-6 xl:h-4 text-center text-[10px] leading-6 xl:leading-4" style={{backgroundColor:"rgba(16,120,85,"+(n?0.15+0.75*n/Math.max(1,people.length):0.04)+")",color:n/Math.max(1,people.length)>.65?"white":"#183b30"}}>{n}</div>;})}</div>)}
     </div></div>
-    <div className="rounded-xl bg-mint/35 p-3 text-sm"><strong>最多共同時間：{peak?peak+" / "+people.length+" 人":"尚無可用時間"}</strong><p className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} 人</p>{best.map(b=><div key={b.date+b.start} className="mt-2">{b.date} {clock(b.start)}–{clock(b.end)}<p className="text-xs">{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic, [b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆（候選）</a></div>)}</div>
+
+    </section>
+    </div>
   </div>;
 }
 
@@ -2305,7 +2318,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
             </section>
 
             {visibleMeetings.length ? (
-              <div className="grid gap-6 xl:grid-cols-2">
+              <div className="grid gap-6 grid-cols-1">
                 {visibleMeetings.map((meeting) => {
                   const highestVotes = Math.max(...meeting.options.map((option) => option.votes));
                   return (
