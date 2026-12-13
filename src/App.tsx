@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 type IconName =
   | "home"
@@ -140,7 +140,53 @@ type Meeting = {
   participants: string[];
   options: { id: number; label: string; votes: number; start?: string }[];
   meetUrl?: string;
+  availability?: { dates: string[]; start: number; end: number; ballots: Record<string,string[]> };
 };
+
+function AvailabilityGrid({meeting,members,onSave}:{meeting:Meeting;members:{id:string;name:string}[];onSave:(id:string,slots:string[])=>void}) {
+  const data=meeting.availability!;
+  const people=members.filter(m=>meeting.participants.includes(m.id));
+  const [person,setPerson]=useState(people[0]?.id||"");
+  const [draft,setDraft]=useState<string[]|null>(null);
+  const drag=useRef<{day:number;row:number;add:boolean;base:string[]}|null>(null);
+  const selected=draft??data.ballots[person]??[];
+  const rows=Array.from({length:(data.end-data.start)*2},(_,i)=>data.start*60+i*30);
+  const key=(day:number,row:number)=>data.dates[day]+"T"+String(Math.floor(rows[row]/60)).padStart(2,"0")+":"+String(rows[row]%60).padStart(2,"0");
+  const clock=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  const voters=(k:string)=>people.filter(p=>(data.ballots[p.id]||[]).includes(k)).map(p=>p.id).sort();
+  const peak=Math.max(0,...data.dates.flatMap((_,d)=>rows.map((_,i)=>voters(key(d,i)).length)));
+  const best:{date:string;start:number;end:number;ids:string[]}[]=[];
+  data.dates.forEach((date,d)=>rows.forEach((minute,i)=>{
+    const ids=voters(key(d,i)); if(!peak||ids.length!==peak)return;
+    const last=best[best.length-1];
+    if(last&&last.date===date&&last.end===minute&&last.ids.join()===ids.join())last.end+=30;
+    else best.push({date,start:minute,end:minute+30,ids});
+  }));
+  function paint(day:number,row:number){
+    const a=drag.current;if(!a)return;
+    const next=new Set(a.base);
+    for(let d=Math.min(a.day,day);d<=Math.max(a.day,day);d++)for(let i=Math.min(a.row,row);i<=Math.max(a.row,row);i++){const k=key(d,i);if(a.add)next.add(k);else next.delete(k);}
+    setDraft([...next]);
+  }
+  return <div className="space-y-4">
+    <p className="text-xs text-slate">本機展示：切換模擬成員填寫各自的時間，並儲存。尚未支援跨帳號同步。</p>
+    <label className="block text-sm font-bold">填寫成員 <select className="ml-2 rounded-lg border p-2" value={person} onChange={e=>{setPerson(e.target.value);setDraft(null);}}>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <p className="text-xs text-slate">拖曳框選可用時間；從已選格開始拖曳可取消。手機也可逐格點選。</p>
+    <div className="overflow-x-auto">
+      <div className="grid select-none gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))",touchAction:"none"}} onPointerMove={e=>{if(!drag.current)return;const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(cell)paint(Number(cell.getAttribute("data-day")),Number(cell.getAttribute("data-row")));}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}>
+        <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
+        {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{clock(minute)}</span>{data.dates.map((date,d)=>{const k=key(d,i);return <button key={date} type="button" data-slot="1" data-day={d} data-row={i} aria-label={k} aria-pressed={selected.includes(k)} className={"h-7 border border-teal/10 "+(selected.includes(k)?"bg-teal":"bg-canvas")} onPointerDown={e=>{if(!person)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={day:d,row:i,add:!selected.includes(k),base:selected};paint(d,i);}} onClick={e=>{if(e.detail===0&&person)setDraft(selected.includes(k)?selected.filter(v=>v!==k):[...selected,k]);}}/>;})}</div>)}
+      </div>
+    </div>
+    <button type="button" disabled={!person} onClick={()=>{onSave(person,selected);setDraft(null);}} className="rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white">儲存可用時間</button>
+    <h3 className="font-extrabold">共同時間熱圖</h3>
+    <div className="overflow-x-auto"><div className="grid gap-px" style={{gridTemplateColumns:"48px repeat("+data.dates.length+", minmax(54px,1fr))"}}>
+      <span/>{data.dates.map(d=><span key={d} className="text-center text-xs font-bold">{d.slice(5)}</span>)}
+      {rows.map((minute,i)=><div key={minute} className="contents"><span className="text-xs text-slate">{clock(minute)}</span>{data.dates.map((date,d)=>{const n=voters(key(d,i)).length;return <div key={date} className="h-6 text-center text-xs leading-6" style={{backgroundColor:"rgba(16,120,85,"+(n?0.15+0.75*n/Math.max(1,people.length):0.04)+")",color:n/Math.max(1,people.length)>.65?"white":"#183b30"}}>{n}</div>;})}</div>)}
+    </div></div>
+    <div className="rounded-xl bg-mint/35 p-3 text-sm"><strong>最多共同時間：{peak?peak+" / "+people.length+" 人":"尚無可用時間"}</strong><p className="text-xs text-slate">已填寫 {people.filter(p=>Object.prototype.hasOwnProperty.call(data.ballots,p.id)).length} 人</p>{best.map(b=><div key={b.date+b.start} className="mt-2">{b.date} {clock(b.start)}–{clock(b.end)}<p className="text-xs">{people.filter(p=>b.ids.includes(p.id)).map(p=>p.name).join("、")}</p><a className="text-xs font-bold text-teal" target="_blank" rel="noopener noreferrer" href={calendarUrl(meeting.title,meeting.topic, [b.start,b.end].map(n=>{const dt=new Date(b.date+"T00:00:00");dt.setMinutes(n);return dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");}).join("/"))}>加入 Google 日曆（候選）</a></div>)}</div>
+  </div>;
+}
 
 type ProjectResource = { id: number; projectId: number; title: string; url: string };
 function googleLink(raw: string, meetOnly = false) {
@@ -1262,19 +1308,12 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title") || "").trim();
-    const slots = ["slot1", "slot2", "slot3"]
-      .map((name) => String(form.get(name) || ""))
-      .filter(Boolean);
-    if (!title || slots.length < 2 || !meetingParticipantIds.length) return;
-    const formatSlot = (slot: string) =>
-      new Intl.DateTimeFormat("zh-TW", {
-        month: "numeric",
-        day: "numeric",
-        weekday: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(new Date(slot));
+    const first=String(form.get("firstDate")||""),last=String(form.get("lastDate")||"");
+    const start=Number(form.get("startHour")),end=Number(form.get("endHour"));
+    const dates:string[]=[];
+    const day=new Date(first+"T00:00:00Z");
+    while(!Number.isNaN(day.getTime())&&day.toISOString().slice(0,10)<=last&&dates.length<8){dates.push(day.toISOString().slice(0,10));day.setUTCDate(day.getUTCDate()+1);}
+    if(!title||!meetingParticipantIds.length||!dates.length||dates.length>7||start>=end){window.alert("請選擇 1–7 天的日期範圍，且結束時間須晚於開始時間。");return;}
     const id = Date.now();
     setMeetings((current) => [
       {
@@ -1284,12 +1323,8 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
         topic: String(form.get("topic") || "").trim() || "尚未填寫討論內容",
         voteBy: "等待組員票選",
         participants: meetingParticipantIds,
-        options: slots.map((slot, index) => ({
-          id: id + index + 1,
-          label: formatSlot(slot),
-          start: slot,
-          votes: 0,
-        })),
+        options: [],
+        availability:{dates,start,end,ballots:{}},
       },
       ...current,
     ]);
@@ -2293,6 +2328,7 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                         </span>
                       </div>
 
+                      {meeting.availability ? <AvailabilityGrid meeting={meeting} members={workspaceMembers} onSave={(person,slots)=>setMeetings(old=>old.map(m=>m.id===meeting.id&&m.availability?{...m,availability:{...m.availability,ballots:{...m.availability.ballots,[person]:slots}}}:m))}/> : <>
                       <div className="mb-3 flex items-center justify-between">
                         <p className="text-xs font-bold tracking-widest text-slate">選擇你有空的時間（可複選）</p>
                         <p className="text-xs text-coral-dark">{meeting.voteBy}</p>
@@ -2332,8 +2368,9 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
                           );
                         })}
                       </div>
+                      </>}
                         <div className="mt-4 space-y-2 rounded-xl bg-canvas p-3 text-xs">
-                        <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>
+                        {!meeting.availability && <p className="font-bold">Google 日曆｜候選時間（尚未確認）</p>}
                         {meeting.options.map(option => <a key={option.id} href={meetingCalendar(meeting,option)} target="_blank" rel="noopener noreferrer" className="block font-bold text-teal hover:underline">{option.label}・加入日曆{!option.start && "（請手動確認日期）"}</a>)}
                         <div className="flex flex-wrap gap-3">
                           <a href={meeting.meetUrl || "https://meet.google.com/"} target="_blank" rel="noopener noreferrer" className="font-bold text-teal hover:underline">{meeting.meetUrl ? "前往 Google Meet" : "開啟 Google Meet"}</a>
@@ -3294,29 +3331,12 @@ function Workspace({ identity, onLogout }: { identity: WorkspaceIdentity; onLogo
               className="mb-6 min-h-28 w-full resize-y rounded-xl border border-ink/15 bg-canvas px-4 py-3 text-sm leading-6 outline-none transition placeholder:text-slate/60 focus:border-teal focus:ring-2 focus:ring-mint"
             />
 
-            <div className="mb-3 flex items-end justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold">候選時間</p>
-                <p className="mt-1 text-xs text-slate">至少提供兩個時段讓組員票選</p>
-              </div>
-              <span className="rounded-full bg-mint/50 px-3 py-1 text-xs font-bold text-teal">2–3 個時段</span>
-            </div>
-            <div className="space-y-3">
-              {[1, 2, 3].map((number) => (
-                <label key={number} className="flex items-center gap-3 rounded-xl border border-ink/10 bg-canvas p-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-xs font-extrabold text-teal">
-                    {number}
-                  </span>
-                  <input
-                    required={number < 3}
-                    name={`slot${number}`}
-                    type="datetime-local"
-                    aria-label={`候選時間 ${number}`}
-                    className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                  />
-                  {number === 3 && <span className="text-xs text-slate">選填</span>}
-                </label>
-              ))}
+            <p className="mb-2 text-sm font-bold">候選日期與每日時間（最多 7 天）</p>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <label>開始日期<input required type="date" name="firstDate" className="block w-full rounded-lg border p-2"/></label>
+              <label>結束日期<input required type="date" name="lastDate" className="block w-full rounded-lg border p-2"/></label>
+              <label>每日開始<select name="startHour" defaultValue="9" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i}>{i}:00</option>)}</select></label>
+              <label>每日結束<select name="endHour" defaultValue="22" className="block w-full rounded-lg border p-2">{Array.from({length:24},(_,i)=><option key={i} value={i+1}>{i+1}:00</option>)}</select></label>
             </div>
 
             <div className="mt-6">
